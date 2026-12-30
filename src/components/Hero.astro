@@ -6,7 +6,7 @@ const { title, hero } = Astro.locals.starlightRoute.entry.data;
 
 <div class="home">
 	<div class="lead">
-		<h1 id="_top" data-page-title>{title}</h1>
+		<h1 id="_top" data-page-title>{hero?.title ?? title}</h1>
 		<p class="tagline">{hero?.tagline}</p>
 		<p>Free to read. You write the code in C and run it in a virtual machine.</p>
 		<nav class="start" aria-label="Start">{hero?.actions?.map((a) => <a href={a.link} class={a.variant ?? 'primary'}>{a.text}</a>)}</nav>
