@@ -1,0 +1,68 @@
+---
+// Loading from the disk comes first, as in the K kernel's notes on loading a binary.
+// The three instructions are those that gcc makes of add.c. The addresses are simplified.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#run-program-arrow)';
+const rows = ['load the number at address 5', 'add 1', 'store the result at address 5', '', ''];
+const y = (i: number) => 48 + 44 * i;
+const code = [{ file: 'add.c', text: 'number = number + 1;', run: { 3: '1', 4: '1', 5: '1' } }];
+---
+
+<Steps
+	slug="run-program"
+	title="From a file to a running program"
+	desc="The kernel copies the program add from the disk into memory. Addresses 0 to 2 now contain instructions and address 5 contains the number 1. The processor loads the number into a register, adds 1 to it, and stores the result, 2, at address 5."
+	height={328}
+	phone={390}
+	code={code}
+	steps={[
+		["The kernel copies the program", "The program is a file on the disk, but the processor only runs what is in memory. So the kernel first copies the file there."],
+		["The program is in memory", "Memory is a long row of numbered places, and the number of a place is its address. The instructions are at addresses 0 to 2. The number that they work on is at address 5."],
+		["Load", "The processor reads the first instruction. It copies the number from address 5 into a register, which is a small place inside the processor."],
+		["Add", "The processor moves on to the next instruction and adds 1 to the register. The number in memory hasn't changed yet."],
+		["Store", "The last instruction copies the register back to address 5. The number in memory is now 2."],
+	]}
+>
+	<g data-at="1">
+		<rect class="zone" x="24" y="24" width="232" height="280" /><text class="name" x="44" y="54">Disk</text>
+		<rect class="data" x="44" y="124" width="192" height="64" /><text class="name mid" x="140" y="152">add</text><text class="mid" x="140" y="174">the program file</text>
+		<path class="wire" data-carry="add" d="M236,156 H366" marker-end={arrow} /><text class="mid" x="312" y="144">copy</text>
+	</g>
+	<g data-at="2 3 4 5">
+		<rect class="zone" x="24" y="24" width="232" height="280" /><text class="name" x="44" y="54">Processor</text>
+		<text x="44" y="112">Current instruction</text><rect class="node" x="44" y="124" width="192" height="40" />
+		<text x="44" y="212">Register</text><rect class="node" x="44" y="224" width="192" height="40" />
+	</g>
+	<rect class="focal" data-at="3 4" x="44" y="224" width="192" height="40" />
+	<text class="name mid" data-at="3" data-now x="140" y="149">load</text><text class="name mid" data-at="4" data-now x="140" y="149">add 1</text><text class="name mid" data-at="5" data-now x="140" y="149">store</text>
+	<text class="name mid" data-at="3" x="140" y="249">1</text><text class="name mid" data-at="4 5" x="140" y="249">2</text>
+	<text class="name" x="400" y="32">Memory</text>
+	{rows.map((t, i) => <g><text class="end" x="388" y={y(i) + 27}>{i}</text><rect class="cell" x="400" y={y(i)} width="296" height="44" />{i < 3 && <rect class="focal" data-at={String(i + 3)} x="400" y={y(i)} width="296" height="44" />}<text data-late data-at="1 2 3 4 5" x="416" y={y(i) + 27}>{t}</text></g>)}
+	<text class="end" x="388" y={y(5) + 27}>5</text><rect class="cell" x="400" y={y(5)} width="296" height="44" /><rect class="focal" data-at="5" x="400" y={y(5)} width="296" height="44" />
+	<text class="name" data-at="1 2 3 4" x="416" y={y(5) + 27}>1</text><text class="name" data-at="5" x="416" y={y(5) + 27}>2</text>
+	<rect class="ring" data-at="2" x="400" y={y(0)} width="296" height={44 * 6} />
+	<path class="wire" data-carry="1" data-at="3" d="M368,280 H328 Q320,280 320,272 V252 Q320,244 312,244 H242" marker-end={arrow} />
+	<path class="wire" data-carry="2" data-at="5" d="M236,244 H312 Q320,244 320,252 V272 Q320,280 328,280 H366" marker-end={arrow} />
+
+	<Fragment slot="phone">
+		<g data-at="1"><Box x={12} y={12} w={336} h={100} name="Disk" kind="zone" /><Box x={112} y={36} w={204} h={60} name="add" sub="the program file" kind="data" /><path class="wire" data-carry="add" d="M214,96 V156" marker-end={arrow} /><text x="250" y="136">copy</text></g>
+		<g data-at="2 3 4 5"><Box x={12} y={12} w={336} h={100} name="Processor" kind="zone" /><text x="28" y="62">Instruction</text><rect class="node" x="28" y="70" width="132" height="32" /><text x="176" y="62">Register</text><rect class="node" x="176" y="70" width="140" height="32" /></g>
+		<rect class="focal" data-at="3 4" x="176" y="70" width="140" height="32" />
+		<text class="name mid" data-now data-at="3" x="94" y="92">load</text>
+		<text class="name mid" data-now data-at="4" x="94" y="92">add 1</text>
+		<text class="name mid" data-now data-at="5" x="94" y="92">store</text>
+		<text class="name mid" data-at="3" x="246" y="92">1</text>
+		<text class="name mid" data-at="4 5" x="246" y="92">2</text>
+		<text class="name" x="36" y="150">Memory</text>
+		{rows.map((t, i) => <g><text class="end" x="26" y={185 + 36 * i}>{i}</text><rect class="cell" x="36" y={162 + 36 * i} width="280" height="36" />{i < 3 && <rect class="focal" data-at={String(i + 3)} x="36" y={162 + 36 * i} width="280" height="36" />}<text data-late data-at="1 2 3 4 5" x="52" y={185 + 36 * i}>{t}</text></g>)}
+		<text class="end" x="26" y="365">5</text>
+		<rect class="cell" x="36" y="342" width="280" height="36" />
+		<rect class="focal" data-at="5" x="36" y="342" width="280" height="36" />
+		<text class="name" data-at="1 2 3 4" x="52" y="366">1</text>
+		<text class="name" data-at="5" x="52" y="366">2</text>
+		<rect class="ring" data-at="2" x="36" y="162" width="280" height="216" />
+		<path class="wire" data-carry="1" data-at="3" d="M316,360 H338 V86 H322" marker-end={arrow} />
+		<path class="wire" data-carry="2" data-at="5" d="M316,86 H338 V360 H322" marker-end={arrow} />
+	</Fragment>
+</Steps>

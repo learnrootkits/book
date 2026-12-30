@@ -1,0 +1,55 @@
+---
+// The lines are those of rk_init in rklings.c.
+import Steps from '../Steps.astro';
+const code = [{
+	file: 'rklings.c',
+	text: '\tstate = kzalloc(sizeof(*state), GFP_KERNEL);\n…\n\tstate->secret = kzalloc(strlen(trigger) + 1, GFP_KERNEL);\n\tif (!state->secret)\n\t\tgoto free_state;\n…\nfree_state:\n\tpr_info("rklings: giving back the state\\n");\n\tkfree(state);\n\treturn error;',
+	run: { 1: '1', 2: '3 4', 3: '5 7', 4: '8 9', 5: '10' },
+}];
+const arrow = 'url(#undo-load-arrow)';
+const cells = Array.from({ length: 16 }, (_, i) => i);
+---
+
+<Steps
+	slug="undo-load"
+	title="Undoing a load that fails halfway"
+	desc="The first request succeeds, so the module holds the memory for its state, which contains the fields active and secret. The second request fails, and secret is NULL. The function jumps to free_state, frees the state, and returns the error. The module then holds nothing."
+	height={216}
+	phone={252}
+	code={code}
+	steps={[
+		["The first request succeeds", "The module now holds the memory for its state, and it's responsible for giving it back."],
+		["The second request fails", "There is no memory for the name, so `kzalloc` returns `NULL`, and that is what `secret` contains. The module can't start without it."],
+		["Jump to the cleanup", "`goto` continues at the line named `free_state`. Everything in between is skipped."],
+		["Free the state", "The module returns the memory of its state, and the fields are gone with it. There is no name to free, because that request failed."],
+		["Report the error", "The module holds nothing anymore, so the kernel can remove it without losing any memory."],
+	]}
+>
+	<rect class="node" data-stay data-at="1 2 3" x="120" y="16" width="440" height="80" /><rect class="gone" data-late data-at="4 5" x="120" y="16" width="440" height="80" />
+	<text class="code name" x="136" y="42">state</text><text class="name end" data-at="1 2 3" x="544" y="42">reserved</text><text class="name end" data-at="4 5" x="544" y="42">freed</text>
+	<g data-stay data-at="1 2 3"><text class="code" x="136" y="76">active</text><rect class="cell" x="200" y="56" width="80" height="30" /><text class="mid" x="240" y="76">0</text>
+		<text class="code" x="352" y="76">secret</text><rect class="cell" x="408" y="56" width="136" height="30" /></g>
+	<text class="mid" data-at="1" x="476" y="76">not asked yet</text><text class="name mid" data-stay data-at="2 3" x="476" y="76">NULL</text>
+	<path class="wire" data-carry="kzalloc" data-at="1" d="M220,96 V138" marker-end={arrow} />
+	<path class="wire" data-at="2" d="M476,96 V112" /><path class="no" data-at="2" d="M468,116 l16,16 M484,116 l-16,16" />
+	<path class="wire" data-carry="kfree" data-at="4" d="M220,96 V138" marker-end={arrow} />
+	{cells.map((i) => <g><rect class="cell" x={40 + 40 * i} y="144" width="40" height="40" />{(i === 4) && <rect class="focal" data-stay data-at="1 2 3" x={40 + 40 * i} y="144" width="40" height="40" />}</g>)}
+	<text x="40" y="208">The kernel's memory</text>
+
+	<Fragment slot="phone">
+		<rect class="node" data-stay data-at="1 2 3" x="12" y="12" width="336" height="112" />
+		<rect class="gone" data-late data-at="4 5" x="12" y="12" width="336" height="112" />
+		<text class="code name" x="28" y="38">state</text>
+		<text class="name end" data-at="1 2 3" x="332" y="38">reserved</text>
+		<text class="name end" data-at="4 5" x="332" y="38">freed</text>
+		<g data-stay data-at="1 2 3"><text class="code" x="28" y="72">active</text><rect class="cell" x="92" y="52" width="80" height="28" /><text class="mid" x="132" y="72">0</text><text class="code" x="28" y="106">secret</text><rect class="cell" x="92" y="86" width="152" height="28" /></g>
+		<text class="mid" data-at="1" x="168" y="106">not asked yet</text>
+		<text class="name mid" data-stay data-at="2 3" x="168" y="106">NULL</text>
+		<path class="wire" data-carry="kzalloc" data-at="1" d="M201,124 V170" marker-end={arrow} />
+		<path class="wire" data-at="2" d="M168,114 V140" />
+		<path class="no" data-at="2" d="M160,144 l16,16 M176,144 l-16,16" />
+		<path class="wire" data-carry="kfree" data-at="4" d="M201,124 V170" marker-end={arrow} />
+		{cells.slice(4, 12).map((i) => { const x = 12 + 42 * (i - 4); return <g><rect class="cell" x={x} y="176" width="42" height="42" />{i === 8 && <rect class="focal" data-stay data-at="1 2 3" x={x} y="176" width="42" height="42" />}</g>; })}
+		<text x="12" y="242">The kernel's memory</text>
+	</Fragment>
+</Steps>

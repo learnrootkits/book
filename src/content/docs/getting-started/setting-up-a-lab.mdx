@@ -1,0 +1,351 @@
+---
+title: Setting up a lab
+description: Build a small virtual machine you can break and restore in seconds.
+---
+
+import Explain from '../../../components/Explain.astro';
+import Next from '../../../components/Next.astro';
+import WhereToType from '../../../components/WhereToType.astro';
+import { FileTree, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Opener from '../../../components/Opener.astro';
+
+We'll run our kernel code in a *virtual machine*, which is a simulated computer that runs
+inside your own and has its own kernel. If it stops working, you can restore it to an earlier
+state.
+
+<Opener of="setting-up-a-lab" />
+
+The code that we'll add to its kernel comes in pieces called *modules*, and the next page shows you how to load the first one.
+
+To follow these steps, you need a Linux computer with an Intel or AMD processor. You can use any
+distribution, because the virtual machine will run Ubuntu.
+
+:::note[On Windows or macOS]
+The steps are different for you. Read this page up to Step 1, then go to [On Windows or macOS](#on-windows-or-macos) at the end.
+:::
+
+There are four steps, and you only do them once. After that, one command starts the lab.
+
+Some commands are for your own computer, and some are for the virtual machine. The title of each terminal tells you which one to use:
+
+<WhereToType />
+
+The copy button copies only the commands, without the prompt or the output.
+
+## Step 1: Install QEMU
+
+We'll use QEMU to run the virtual machine.
+
+Install it with your distribution's package manager:
+
+<Tabs syncKey="distro">
+<TabItem label="Ubuntu, Debian">
+
+```console
+$ sudo apt install qemu-system-x86 qemu-utils curl
+```
+
+</TabItem>
+<TabItem label="Arch">
+
+```console
+$ sudo pacman -S qemu-base
+```
+
+</TabItem>
+<TabItem label="Fedora">
+
+```console
+$ sudo dnf install qemu-system-x86-core qemu-img
+```
+
+</TabItem>
+</Tabs>
+
+## Step 2: Create the lab
+
+Go to the folder where you keep your projects. The lab can be anywhere, and you can give it another name.
+
+Create a folder for it, with the following empty files:
+
+```console
+$ mkdir -p rootkit-lab/seed rootkit-lab/code
+$ cd rootkit-lab
+$ touch seed/meta-data seed/user-data start.sh
+```
+
+The finished lab will contain these files:
+
+<FileTree>
+- rootkit-lab/
+  - code/ your modules, shared with the virtual machine
+  - seed/
+    - meta-data stays empty
+    - user-data settings for the first start
+  - disk.img the virtual machine's disk
+  - start.sh starts the virtual machine
+</FileTree>
+
+Ubuntu provides disk images with the system already installed.
+
+Download one, and the list of its checksums:
+
+```console
+$ curl -fLO https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img
+$ curl -fLO https://cloud-images.ubuntu.com/releases/26.04/release/SHA256SUMS
+```
+
+A checksum is a number calculated from the whole file. If yours is the same as Ubuntu's, the download is complete and unchanged:
+
+```console
+$ sha256sum -c --ignore-missing SHA256SUMS
+ubuntu-26.04-server-cloudimg-amd64.img: OK
+```
+
+If it doesn't say `OK`, download the image again.
+
+Then give it a shorter name, and increase its size to 10 GB:
+
+```console
+$ mv ubuntu-26.04-server-cloudimg-amd64.img disk.img
+$ qemu-img resize disk.img 10G
+```
+
+When the image starts for the first time, Ubuntu reads its settings from the seed folder. Add the following to `seed/user-data`:
+
+```yaml title="seed/user-data"
+#cloud-config
+mounts:
+  - [code, /root/code, 9p, "trans=virtio,nofail"]
+packages: [gcc, make, unhide]
+write_files:
+  - path: /etc/systemd/system/serial-getty@ttyS0.service.d/lab.conf
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+  - path: /root/compile_flags.txt
+    content: |
+      -nostdinc
+      -I.headers/arch/x86/include
+      -I.headers/arch/x86/include/generated
+      -I.headers/include
+      -I.headers/arch/x86/include/uapi
+      -I.headers/arch/x86/include/generated/uapi
+      -I.headers/include/uapi
+      -I.headers/include/generated/uapi
+      -includelinux/kconfig.h
+      -includelinux/compiler_types.h
+      -D__KERNEL__
+      -DMODULE
+      -DKBUILD_MODNAME="module"
+      -DCC_USING_FENTRY
+      -std=gnu11
+      -fms-extensions
+runcmd:
+  - apt-get install -y linux-headers-$(uname -r)
+  - mkdir -p /root/code/.headers
+  - cd /lib/modules/$(uname -r)/build
+  - cp -rL --parents include arch/x86/include /root/code/.headers
+  - mv /root/compile_flags.txt /root/code
+power_state:
+  mode: poweroff
+```
+
+Use the copy button, because the spaces matter. You don't have to understand every line.
+
+<Explain title="What these settings do" rows={[
+	{ icon: 'share', title: 'Your code folder', code: '`mounts`:', text: 'Makes the folder `code` available in the virtual machine, as `/root/code`.' },
+	{ icon: 'chip', title: 'The tools', code: '`packages`: [gcc, make, unhide]', text: 'Installs the two programs that build our modules, and one that looks for hidden processes.' },
+	{ icon: 'window', title: 'A terminal that is already open', code: 'ExecStart=-/sbin/agetty `--autologin root` --noclear %I $TERM', text: 'Logs you in as root, without asking for a password.' },
+	{ icon: 'code', title: 'Help for your editor', code: '- path: /root/`compile_flags.txt`', text: 'Tells your editor how to read kernel code.' },
+	{ icon: 'book', title: 'The kernel headers', code: '- apt-get install -y `linux-headers`-$(uname -r)', text: 'Installs the files needed to build modules for this kernel. The next lines copy some of them for your editor.' },
+	{ icon: 'stop', title: 'The end of the installation', code: 'power_state:\n  mode: `poweroff`', text: 'Turns the virtual machine off when everything is installed.' },
+]} />
+
+Finally, add the commands that start the virtual machine to `start.sh`:
+
+```bash title="start.sh"
+#!/bin/sh
+exec qemu-system-x86_64 -enable-kvm -cpu host -m 2G -nographic \
+	-drive file=disk.img,if=virtio \
+	-drive driver=vvfat,dir=seed,label=CIDATA,if=virtio,read-only=on \
+	-virtfs local,path=code,mount_tag=code,security_model=none
+```
+
+<Explain title="What each line of the command does" rows={[
+	{ icon: 'chip', title: 'The computer', code: 'qemu-system-x86_64 `-enable-kvm` -cpu host -m 2G -nographic', text: 'Starts a computer with 2 GB of memory inside this terminal. It runs directly on your processor, which is much faster.' },
+	{ icon: 'disk', title: 'Its disk', code: '-drive file=`disk.img`,if=virtio', text: 'Gives it the disk that you downloaded.' },
+	{ icon: 'file', title: 'Its settings', code: '-drive driver=vvfat,`dir=seed`,label=CIDATA,if=virtio,read-only=on', text: 'Shows it the folder `seed` as a second disk, which it can only read.' },
+	{ icon: 'share', title: 'Your code folder', code: '-virtfs local,`path=code`,mount_tag=code,security_model=none', text: 'Shares the folder `code` with it, in both directions.' },
+]} />
+
+There is no password, because other computers can't connect to this virtual machine.
+
+:::caution[Only for the code in this book]
+A mistake in our modules can't damage your computer. But the virtual machine can use the internet, reach programs that listen for connections on your computer, and change the files in the `code` folder.
+
+So don't run malware from somewhere else in it, and only keep code from this book in that folder.
+:::
+
+## Step 3: Let it install
+
+Run the script from the lab folder:
+
+```console
+$ sh start.sh
+```
+
+The virtual machine starts inside your terminal and prints many lines. You may see `ubuntu login:` between them, but you don't have to type anything. After about two minutes, it turns itself off, and you're back at your own prompt.
+
+:::note[If you get an error about KVM permissions]
+Your user isn't allowed to use the processor's virtualization features. Add yourself to the `kvm` group:
+
+```console
+$ sudo usermod -aG kvm $USER
+```
+
+Then log out, log in again, and run the script once more.
+:::
+
+:::note[If it still shows `ubuntu login:` after several minutes]
+The settings weren't applied. Press `Ctrl-A`, then `X`, to turn the virtual machine off. Compare `seed/user-data` and `start.sh` with the listings above, and check that `seed/meta-data` exists.
+
+Ubuntu only reads the settings at the first start, so you also need a new disk. Delete `disk.img`, then download the image again and repeat the `mv` and `qemu-img resize` commands from Step 2.
+:::
+
+## Step 4: Save a snapshot
+
+Everything is installed, and none of our code has run yet. Save this state under the name *clean*, so that you can come back to it:
+
+```console
+$ qemu-img snapshot -c clean disk.img
+```
+
+## Using the lab
+
+Start the virtual machine again:
+
+```console
+$ sh start.sh
+```
+
+This time it stays on. It's ready when you see this prompt:
+
+```text title="Virtual machine, as root"
+root@ubuntu:~#
+```
+
+You're now *root*, the user who is allowed to do everything, including loading kernel code. In this book, we shorten this prompt to `#`.
+
+Check the version of the kernel, and that your code folder is there:
+
+```console
+# uname -r
+7.0.0-48-generic
+# findmnt -n /root/code
+/root/code code 9p rw,relatime,access=client,trans=virtio
+```
+
+The version should start with 7.0. If the second command prints nothing, compare your `start.sh` with the one above.
+
+## Writing code in your own editor
+
+You write the code on your own computer, and build it in the virtual machine. Your editor needs some help with this, because it doesn't know the kernel's functions and would mark them as errors.
+
+The lab has already added two things to your `code` folder:
+
+| Name | What it's for |
+| ---- | ------------- |
+| `.headers` | A copy of the lab kernel's headers, where the kernel's functions are declared |
+| `compile_flags.txt` | Tells the editor to use these headers for every module in the folder |
+
+They're read by `clangd`, the program that many editors use to check C code:
+
+- **Neovim:** turn on `clangd` in your configuration. In LazyVim, it's the `lang.clangd` extra.
+- **VS Code:** install the *clangd* extension. The C/C++ extension from Microsoft doesn't read this file.
+
+Open the `code` folder in your editor, and there is nothing else to set up. These files are only for the editor, so `make` doesn't use them.
+
+## Going back to the snapshot
+
+A mistake in a module can freeze the virtual machine. These are the commands that you'll need again:
+
+| To do this | Use this |
+| ---------- | -------- |
+| Start it | `sh start.sh`, in the lab folder |
+| Turn it off | `poweroff` |
+| Turn it off when it's frozen | Press `Ctrl-A`, then `X` |
+| Go back to the snapshot | Turn it off, then `qemu-img snapshot -a clean disk.img`, in the lab folder |
+
+Your modules aren't affected by the snapshot, because the code folder is stored on your own computer. Make sure
+that the virtual machine is turned off whenever you save a snapshot or go back to one.
+
+## On Windows or macOS
+
+`start.sh` uses KVM, which is a part of Linux, so it doesn't run on your system. You can use any virtual machine program that takes snapshots, and install Ubuntu in it yourself.
+
+A Mac with an Apple processor has to emulate x86-64. This works too, but it's slow.
+
+<Steps>
+
+1. Download **Ubuntu Server 26.04** from [releases.ubuntu.com](https://releases.ubuntu.com/26.04/). The name of the file ends with `live-server-amd64.iso`.
+
+2. In your program, create a virtual machine for x86-64 with 3 GB of memory and a disk of 25 GB.
+
+   Turn off **Secure Boot** in its settings. With Secure Boot, the kernel only accepts code that is signed, and ours isn't.
+
+   If you can choose the network card, take an Intel one, such as `e1000`. We'll remove its driver in Chapter 2.
+
+3. Start it from the file that you downloaded, and follow the installer. When it has restarted, log in and become root:
+
+   ```console title="Virtual machine"
+   $ sudo -i
+   ```
+
+4. Install the tools that this book uses, and create the folder for your code:
+
+   ```console
+   # apt update
+   # apt install -y gcc make unhide curl strace bpftrace linux-headers-$(uname -r)
+   # mkdir /root/code
+   ```
+
+5. Take a snapshot, and name it *clean*.
+
+</Steps>
+
+You can now continue with [Your first module](/getting-started/first-module/). A few things in the book are different for you:
+
+| When the book says | Do this |
+| ------------------ | ------- |
+| Create a file in `code` on your own computer | Create it in `/root/code`, inside the virtual machine |
+| `sh start.sh` | Start the virtual machine in your program, log in, and run `sudo -i` |
+| `Ctrl-A`, then `X` | Turn the virtual machine off in your program |
+| `qemu-img snapshot` | Use the snapshots of your program |
+| `e1000`, the network driver | Use the name of your own driver |
+
+This command prints the name of your driver:
+
+```console
+# basename $(readlink /sys/class/net/e*/device/driver)
+e1000
+```
+
+If it prints `virtio_net`, choose another network card in your program. Ubuntu has that driver inside the kernel itself, so it can't be removed.
+
+## Further reading
+
+- Ubuntu, [cloud images for 26.04](https://cloud-images.ubuntu.com/releases/26.04/release/).
+  This page has the disk image and its checksums.
+- cloud-init,
+  [the NoCloud data source](https://docs.cloud-init.io/en/latest/reference/datasources/nocloud.html).
+  This page explains how the seed folder works.
+- QEMU, [command line options](https://www.qemu.org/docs/master/system/invocation.html)
+  and [disk image tool](https://www.qemu.org/docs/master/tools/qemu-img.html).
+
+<Next question="How do we get our own code into this kernel?" href="/getting-started/first-module/" page="Your first module">
+
+The lab is ready, and this is a kernel that we're allowed to break.
+
+</Next>

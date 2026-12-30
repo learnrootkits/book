@@ -1,0 +1,50 @@
+---
+// The parts of the book as books on a shelf. A part opens to show the chapters that are published in parts.ts.
+import { parts, numerals } from './parts';
+import { viewBox, type Part } from '../scripts/shelf';
+const books: Part[] = parts.map(({ name, short, chapters = [] }, i) => ({
+	n: numerals[i], name, text: `${short}.`,
+	chapters: chapters.flatMap(({ label, text, href }) => {
+		const [, n, name] = label.match(/^Chapter (\d+): (.*)$/) ?? [];
+		return n ? [{ n, name, text, href }] : [];
+	}),
+}));
+const [first] = books;
+---
+
+<div class="shelf" data-books={JSON.stringify(books)}>
+	<svg viewBox={viewBox(books)} role="group" aria-label="The parts of the book" stroke-linejoin="round" stroke-linecap="round"></svg>
+	<div class="about">
+		<div class="note" aria-live="polite"><h2>{first.name}</h2><p>{first.text}</p></div>
+		<a href={first.chapters[0].href}><span>Read chapter {first.chapters[0].n}</span><svg viewBox="0 0 17 14" aria-hidden="true"><path d="M1 7H15M9 1L15 7L9 13" fill="none" stroke="currentColor" stroke-width="2.6" /></svg></a>
+		<span class="soon" hidden>Being written</span>
+	</div>
+</div>
+
+<script>
+	import { shelf } from '../scripts/shelf';
+	const root = document.querySelector<HTMLElement>('.shelf');
+	if (root) shelf(root, JSON.parse(root.dataset.books!));
+</script>
+
+<style>
+	.shelf { min-width: 0; }
+	.shelf > svg { display: block; width: 100%; max-height: max(15rem, calc(100vh - 20rem)); overflow: visible; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+	.shelf :global(text) { font-family: var(--sl-font); font-weight: 800; letter-spacing: -0.02em; }
+	.shelf :global(.hit) { fill: transparent; cursor: pointer; outline: none; }
+	.shelf :global(.hit:focus-visible) { stroke: var(--red); stroke-width: 5; }
+	.about { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; min-height: 5.75rem; margin-top: 1.25rem; }
+	h2 { margin: 0; font-size: 1.5rem; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; color: var(--sl-color-white); }
+	p { margin: 0.15rem 0 0; line-height: 1.55; color: var(--sl-color-gray-3); text-wrap: pretty; }
+	a { flex: none; display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1.1rem; box-shadow: inset 0 0 0 3px currentColor; font-weight: 700; color: var(--sl-color-white); text-decoration: none; }
+	a svg { width: 1.05rem; transition: transform 0.2s; }
+	a:hover { background: var(--red); box-shadow: none; color: #fff; }
+	a:hover svg { transform: translateX(4px); }
+	a:focus-visible { outline: 3px solid var(--sl-color-white); outline-offset: 3px; }
+	.soon { flex: none; font-weight: 600; color: var(--sl-color-gray-3); }
+	[hidden] { display: none; }
+	/* The introduction and its sidebar have the same links. */
+	@media (scripting: none) { .shelf { display: none; } }
+	@media (max-width: 42rem) { .shelf > svg { max-height: max(11rem, calc(100vh - 36.5rem)); } .about { flex-direction: column; align-items: stretch; min-height: 9.25rem; margin-top: 0.5rem; justify-content: flex-start; } a { justify-content: center; } }
+	@media (prefers-reduced-motion: reduce) { a svg { transition: none; } }
+</style>

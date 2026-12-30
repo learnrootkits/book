@@ -1,0 +1,149 @@
+---
+title: Memory that is lost
+description: Write a module that forgets to give its memory back, measure the damage, and find who asked for it.
+---
+
+import Next from '../../../../components/Next.astro';
+import LostAddress from '../../../../components/diagrams/LostAddress.astro';
+import Opener from '../../../../components/Opener.astro';
+
+If a module doesn't call `kfree`, the computer loses that memory. To see how much, we'll write a module that makes this mistake, and use it to lose 400 MB.
+
+<Opener of="lost-memory" />
+
+## A module that forgets
+
+This module asks for 4 MB when it's loaded, and does nothing when it's removed. On your own computer, create the folder `code/leak`, copy the `Makefile` of `hello` into it, and change `hello.o` to `leak.o`.
+
+Then write this in `leak.c`:
+
+```c title="leak.c"
+#include <linux/module.h>
+#include <linux/slab.h>
+
+static int leak_init(void)
+{
+	void *memory = kzalloc(4 * 1024 * 1024, GFP_KERNEL);
+
+	if (!memory)
+		return -ENOMEM;
+	return 0;
+}
+
+static void leak_exit(void)
+{
+}
+
+module_init(leak_init);
+module_exit(leak_exit);
+
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("Takes 4 MB and never gives it back");
+```
+
+A loss of 4 MB is hard to notice, so we'll load and remove the module 100 times. `free -m` shows how much memory is used, in megabytes, and the rest of the command keeps only the part we need.
+
+Look at the number under `used` before and after:
+
+```console
+# cd /root/code/leak
+# make
+# free -m | head -n 2 | cut -c 1-32
+               total        used
+Mem:            1962         395
+# for i in $(seq 100); do insmod ./leak.ko; rmmod leak; done
+# free -m | head -n 2 | cut -c 1-32
+               total        used
+Mem:            1962         802
+# lsmod | grep leak
+```
+
+The module isn't loaded anymore, but about 400 MB more are in use than before, and nothing on the computer needs them.
+
+## Why the memory is lost
+
+When a program forgets `free`, the memory is only lost until the program ends, because the kernel then takes all of it back. It doesn't do this for its own code, and a module is part of it. The module has to call `kfree` with the address of its memory.
+
+Follow that address through our code:
+
+<LostAddress />
+
+This is called a *memory leak*. In the kernel, only a restart brings the memory back.
+
+A rootkit may stay loaded for months, and its functions run each time a program does something. If it loses 4 KB each time a program lists a folder, a busy server can lose several gigabytes in a day, and someone will look for the reason.
+
+## Finding who took it
+
+`free` says that memory is missing, but not who took it. Each call to `kzalloc` passes through a tracepoint of the kernel, so `bpftrace` can show us who asks.
+
+Most requests are small. The condition between the slashes only lets those over 1 MB through, and `kstack(3)` prints the last three functions that led to the request.
+
+Start it in the background, wait for `Attached 1 probe`, and load the module:
+
+```console
+# bpftrace -e '
+tracepoint:kmem:kmalloc /args.bytes_alloc > 1000000/ {
+    printf("%d bytes%s\n", args.bytes_alloc, kstack(3));
+}' &
+Attached 1 probe
+# insmod ./leak.ko
+4194304 bytes
+        __kmalloc_large_noprof+183
+        leak_init+24
+        do_one_initcall+89
+```
+
+Read it from the bottom to the top, like the [call trace of a crash](/foundations/first-kernel-module/reading-a-crash-report/). The kernel called `leak_init`, and `leak_init` asked for 4 MB. You may see `init_module` instead, a second name that `module_init` gives to the same function.
+
+This shows who asked for the memory, but not whether it was returned. A module that calls `kfree` would appear here too, so check that each request you find in your own module has a `kfree`.
+
+Stop `bpftrace`, and remove the module:
+
+```console
+# kill %%
+# rmmod leak
+```
+
+## Fixing it
+
+The address has to stay after `leak_init` returns. Put the pointer outside the functions, and use it in both. The rest of the file stays the same:
+
+```c title="leak.c" ins={1,5,14}
+static void *memory;
+
+static int leak_init(void)
+{
+	memory = kzalloc(4 * 1024 * 1024, GFP_KERNEL);
+
+	if (!memory)
+		return -ENOMEM;
+	return 0;
+}
+
+static void leak_exit(void)
+{
+	kfree(memory);
+}
+```
+
+Repeat the experiment without restarting:
+
+```console
+# make
+# for i in $(seq 100); do insmod ./leak.ko; rmmod leak; done
+# free -m | head -n 2 | cut -c 1-32
+               total        used
+Mem:            1962         804
+```
+
+The 400 MB from before are still lost, but the number has stopped growing. Restart the virtual machine to get them back.
+
+## Further reading
+
+- The manual page for [free](https://man7.org/linux/man-pages/man1/free.1.html) explains the columns that we cut off.
+
+<Next question="How do we clean up when a later step fails?" href="/foundations/state-and-ownership/undoing-a-failed-load/" page="3.4 Undoing a failed load">
+
+When the probe can't be registered, `rk_init` already frees `secret` before it returns the error. Our module will now ask for memory twice, so it has more to give back.
+
+</Next>

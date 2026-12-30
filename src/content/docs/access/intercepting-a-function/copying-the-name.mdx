@@ -1,0 +1,77 @@
+---
+title: Copying the name
+description: Bring the folder name into the kernel safely, and read the exact request.
+draft: true
+---
+
+import Call from '../../../../components/Call.astro';
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+We hold `name`, the address of the folder the program asked for. It points into the program's own memory. A program can pass any address, even a bad one, and the kernel must not follow it blindly: reading an invalid address from [ring 0](/foundations/meet-the-kernel/protection-rings/) crashes the machine.
+
+<Opener of="copying-the-name" />
+
+`strncpy_from_user` does the copy for us. It reads from the program's memory into a buffer of ours, stops at the end of the text or at the size we give, and returns a negative number instead of crashing when the address is bad.
+
+<Call
+	name="strncpy_from_user"
+	does="Copies a string out of a program's memory into the kernel."
+	header="linux/uaccess.h"
+	code={'strncpy_from_user(`folder`, `name`, `sizeof(folder)`)'}
+	args={[
+		{ name: 'our buffer', text: 'Kernel memory to copy the name into.' },
+		{ name: 'the address', text: "The program's pointer, the one from di." },
+		{ name: 'the size', text: 'How much room the buffer has, so the copy never runs past it.' },
+	]}
+	returns="The length of the name, or a negative number if the address was bad."
+	source={{
+		snippet: 'strncpy_from_user',
+		note: 'If the program\'s memory isn\'t available, it returns an error instead of waiting.',
+		mark: ['return -EFAULT;'],
+	}}
+/>
+
+The handler copies the name, then checks that it got one:
+
+```c title="main.c" ins={5,6,11-15}
+static int on_mkdir(struct kprobe *probe, struct pt_regs *regs)
+{
+	struct pt_regs *args = (struct pt_regs *)regs_get_kernel_argument(regs, 0);
+	const char __user *name = (const char __user *)args->di;
+	char folder[128];
+	long length;
+
+	if (!rk_state_is_active(state))
+		return 0;
+
+	length = strncpy_from_user(folder, name, sizeof(folder));
+	if (length <= 0)
+		return 0;
+
+	pr_info("rklings: mkdir asked for %s\n", folder);
+	return 0;
+}
+```
+
+A length of zero or less means the copy failed or the name was empty, so the handler leaves it alone. `folder` is now a copy inside the kernel, so `pr_info` can print it.
+
+Build it, load it, and create a folder:
+
+```console
+# cd /root/code/rklings
+# make
+# insmod ./rklings.ko
+# mkdir demo
+# dmesg | tail -n 1
+[   18.402151] rklings: mkdir asked for demo
+# rmmod rklings
+```
+
+The hook reads the exact name the program typed. It still only watches, though. The next page lets it answer.
+
+<Next question="Can the hook change what the program gets back?" href="/access/intercepting-a-function/changing-the-answer/" page="5.3 Changing the answer">
+
+We can see the name now. A kprobe runs before the kernel's function, so it can read the request, but the function still does its own work afterwards.
+
+</Next>

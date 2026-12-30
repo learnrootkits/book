@@ -1,0 +1,76 @@
+---
+// The syscall path of the K kernel's notes (07-syscalls.md), with Linux's write.
+// Number from arch/x86/entry/syscalls/syscall_64.tbl, v7.0. The answer comes from strace.
+import Steps from '../Steps.astro';
+const arrow = 'url(#syscall-entry-arrow)';
+const code = [{ file: 'print.c', text: 'printf("hello\\n");\nreturn 0;', run: { 1: '1', 2: '1', 3: '1', 4: '1', 5: '1' } }];
+// The registers of the program: the system call number, then its three arguments.
+const regs = [['rax', '1'], ['rdi', '1'], ['rsi', 'address'], ['rdx', '6']];
+---
+
+<Steps
+	slug="syscall-entry"
+	title="How one system call prints hello"
+	desc="A program in ring 3 can't use the screen. It puts 1, the number for write, in the register rax, and the three arguments in rdi, rsi, and rdx. Then it executes the syscall instruction. The processor switches to ring 0 and continues at an address that the kernel chose. The kernel runs its write function, which sends hello to the screen, and the program finds the answer in rax: 6, the number of bytes written."
+	height={392}
+	phone={518}
+	code={code}
+	steps={[
+		["The program can't use the screen", "It has the text `hello` in its memory, but it runs in ring 3, where the processor doesn't let it control devices."],
+		["It prepares a request", "Every system call has a number, and `write` is number 1. The program puts it in `rax`. The other three registers say where to write, where the text is, and how long it is."],
+		["The processor enters the kernel", "The program executes an instruction named `syscall`. The processor switches to ring 0 and continues in the kernel, at an address that the kernel chose when the computer started."],
+		["The kernel does the work", "The kernel reads the number, checks the request, and runs its own `write` function. That function runs in ring 0, so it can get the text to the screen."],
+		["The program gets an answer", "The processor switches back to ring 3, and `printf` continues where it stopped. The answer is in `rax`: 6, because the kernel wrote 6 bytes."],
+	]}
+>
+	<rect class="zone" x="24" y="16" width="672" height="104" /><text class="name" x="44" y="44">Ring 3</text>
+	<rect class="zone" x="24" y="160" width="672" height="104" /><text class="name" x="44" y="188">Ring 0</text>
+	<path class="wire" data-at="1" d="M312,68 H384" /><path class="no" data-at="1" d="M392,60 l16,16 M408,60 l-16,16" /><text data-at="1" x="424" y="73">no access to the screen</text>
+	<rect class="focal" data-at="2" x="324" y="26" width="360" height="74" />
+	<g data-at="2 3 4 5">
+		{regs.map(([name, value], i) => <g><text class="code mid" x={372 + 88 * i} y="44">{name}</text><rect class="cell" x={332 + 88 * i} y="52" width="80" height="40" />{i > 0 && <text class="code mid" x={372 + 88 * i} y="77">{value}</text>}</g>)}
+	</g>
+	<text class="code mid" data-late data-at="2 3 4" x="372" y="77">1</text><text class="code out mid" data-late data-at="5" x="372" y="80">6</text>
+	<path class="wire" data-carry="1" data-at="3" d="M224,96 V178" marker-end={arrow} /><text class="code" data-at="3" x="236" y="145">syscall</text>
+	<path class="wire" data-at="4" d="M312,212 H434" marker-end={arrow} />
+	<path class="wire" data-then data-carry="hello" data-at="4" d="M540,240 V306" marker-end={arrow} />
+	<path class="wire" data-carry="6" data-at="5" d="M440,212 H318" marker-end={arrow} /><path class="wire" data-then data-carry="6" data-at="5" d="M224,184 V102" marker-end={arrow} />
+	<rect class="node" x="136" y="40" width="176" height="56" /><rect class="focal" data-at="1 5" x="136" y="40" width="176" height="56" /><text class="name mid" x="224" y="73">Our program</text>
+	<rect class="node" x="136" y="184" width="176" height="56" /><rect class="focal" data-at="3" x="136" y="184" width="176" height="56" /><text class="name mid" x="224" y="208">Kernel entrance</text><text class="mid" x="224" y="228">a fixed address</text>
+	<rect class="node" x="440" y="184" width="200" height="56" /><rect class="focal" data-at="4" x="440" y="184" width="200" height="56" /><text class="code name mid" x="540" y="208">write</text><text class="mid" x="540" y="228">system call number 1</text>
+	<rect class="zone" x="440" y="312" width="200" height="64" /><text class="name" x="456" y="349">Screen</text><text class="code name" data-at="4 5" x="560" y="349">hello</text>
+
+	<Fragment slot="phone">
+		<rect class="zone" x="4" y="12" width="352" height="172" />
+		<text class="name" x="20" y="36">Ring 3</text>
+		<rect class="zone" x="4" y="232" width="352" height="186" />
+		<text class="name" x="20" y="257">Ring 0</text>
+		<path class="wire" data-at="1" d="M220,146 H248" />
+		<path class="no" data-at="1" d="M254,138 l16,16 M270,138 l-16,16" />
+		<text data-at="1" x="280" y="151">no access</text>
+		<rect class="focal" data-at="2" x="12" y="42" width="336" height="70" />
+		<g data-at="2 3 4 5">{regs.map(([name, value], i) => <g><text class="code mid" x={57 + 82 * i} y="60">{name}</text><rect class="cell" x={20 + 82 * i} y="68" width="74" height="36" />{i > 0 && <text class="code mid" x={57 + 82 * i} y="91">{value}</text>}</g>)}</g>
+		<text class="code mid" data-late data-at="2 3 4" x="57" y="91">1</text>
+		<text class="code out mid" data-late data-at="5" x="57" y="94">6</text>
+		<path class="wire" data-carry="1" data-at="3" d="M120,170 V262" marker-end={arrow} />
+		<text class="code" data-at="3" x="144" y="213">syscall</text>
+		<path class="wire" data-at="4" d="M120,322 V350" marker-end={arrow} />
+		<path class="wire" data-then data-carry="hello" data-at="4" d="M120,406 V452" marker-end={arrow} />
+		<path class="wire" data-carry="6" data-at="5" d="M160,356 V328" marker-end={arrow} />
+		<path class="wire" data-then data-carry="6" data-at="5" d="M160,268 V176" marker-end={arrow} />
+		<rect class="node" x="20" y="122" width="200" height="48" />
+		<rect class="focal" data-at="1 5" x="20" y="122" width="200" height="48" />
+		<text class="name mid" x="120" y="152">Our program</text>
+		<rect class="node" x="20" y="268" width="200" height="54" />
+		<rect class="focal" data-at="3" x="20" y="268" width="200" height="54" />
+		<text class="name mid" x="120" y="291">Kernel entrance</text>
+		<text class="mid" x="120" y="311">a fixed address</text>
+		<rect class="node" x="20" y="356" width="200" height="50" />
+		<rect class="focal" data-at="4" x="20" y="356" width="200" height="50" />
+		<text class="code name mid" x="120" y="377">write</text>
+		<text class="mid" x="120" y="397">system call number 1</text>
+		<rect class="zone" x="4" y="458" width="352" height="48" />
+		<text class="name" x="20" y="488">Screen</text>
+		<text class="code name end" data-at="4 5" x="340" y="488">hello</text>
+	</Fragment>
+</Steps>

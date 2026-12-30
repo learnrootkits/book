@@ -1,0 +1,57 @@
+---
+title: Catching it
+description: Find the hook, and the folder that a program was told it made.
+draft: true
+---
+
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+The module now changes what a system call reports. That is a strong move, and it leaves marks of its own. A defender has two ways to find it.
+
+<Opener of="catching-the-hook" />
+
+## The hook is listed
+
+The kernel keeps a list of its probes, and ours are on it. A return probe is marked `r`, and here there are two, on the functions that make folders:
+
+```console
+# cat /sys/kernel/debug/kprobes/list
+ffffffff9330c070  r  __x64_sys_mkdir+0x0    [FTRACE]
+ffffffff9330c000  r  __x64_sys_mkdirat+0x0    [FTRACE]
+```
+
+In a clean machine this list is empty. A pair of return probes on the folder calls is reason enough to look at the module behind them, and the [out-of-tree mark](/foundations/first-kernel-module/what-it-leaves-behind/) from Chapter 2 points straight to it.
+
+## The folder that was never made
+
+There is a simpler check that needs no kernel files. We ask the system to make a folder, and then look for it:
+
+```console
+# mkdir rklings.probe
+# ls -d rklings.probe
+ls: cannot access 'rklings.probe': No such file or directory
+```
+
+`mkdir` reported success, so the folder should be there. It isn't. A system call that says it worked while nothing happened is a sign that something sits between the program and the kernel.
+
+The same trick works against the hiding we build later: ask in two ways, and compare. When a rootkit changes one view of the system but misses another, the two disagree, and that gap is what the checks in later chapters use to find hidden files and processes.
+
+## Your turn
+
+Two exercises of Rootkitlings build this hook for real:
+
+- [L05](https://rootkitlings.com/mkdir-command/): recognize a command name in a folder request, with the hook supplied.
+- [L08](https://rootkitlings.com/mkdir-hook/): write the kretprobe itself. The commands it carries come in the next chapters.
+
+## Further reading
+
+- The kernel documentation on [kprobes](https://docs.kernel.org/trace/kprobes.html) explains return probes, `maxactive`, the per-call data, and the register frame each handler receives.
+- Joseph Kong, *Designing BSD Rootkits*, chapter 2, hooks a system call the same way on another kernel.
+- Michael Hale Ligh et al., *The Art of Memory Forensics*, chapter 26, finds hooked system calls in a copy of a running kernel.
+
+<Next question="How can one name carry more than one order?" page="Chapter 6 isn't published yet">
+
+Our hook makes every `rklings.` folder vanish in the same way. For the rootkit to do real work, the name has to carry a command, and the hook has to read it.
+
+</Next>

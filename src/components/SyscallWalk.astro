@@ -1,0 +1,113 @@
+---
+import Controls from './Controls.astro';
+import Says, { type Say } from './Says.astro';
+// show.c through time. Even ticks run the program (ring 3), odd ticks the kernel (ring 0).
+// Calls and answers come from strace, kernel functions from the function_graph tracer,
+// both captured in the lab guest. Order is real, durations are not shown.
+const calls = [
+	{ code: 'int file = open(argv[1], O_RDONLY);', trace: 'openat(AT_FDCWD, "/etc/hostname", O_RDONLY)', result: '3' },
+	{ code: 'int size = read(file, text, sizeof(text));', trace: 'read(3, "ubuntu\\n", 64)', result: '7' },
+	{ code: 'write(1, text, size);', trace: 'write(1, "ubuntu\\n", 7)', result: '7' },
+	{ code: 'close(file);', trace: 'close(3)', result: '0' },
+];
+const ticks: Say[] = [
+	["The program calls open", "Our program asks the kernel to open the file."],
+	["The kernel opens the file", "It finds the file, checks that the user is allowed to read it, and gives it a number.", "do_sys_openat2, do_file_open, fd_install"],
+	["The program calls read", "The kernel returned 3, the number of the open file. Our program calls `read` with that number."],
+	["The kernel copies the contents", "It copies the file's contents into our program's memory.", "ksys_read, vfs_read"],
+	["The program calls write", "The kernel returned 7, the number of bytes it read. Our program sends them to file 1, which is the terminal."],
+	["The kernel sends the text", "The bytes go to the terminal, which displays them.", "ksys_write, vfs_write"],
+	["The program calls close", "Our program has finished with the file."],
+	["The kernel closes the file", "It releases the file and its number.", "file_close_fd"],
+	["The program ends", "All four system calls are finished."],
+];
+const bytes = ['u', 'b', 'u', 'n', 't', 'u', '\\n', ''];
+const last = ticks.length - 1;
+---
+
+<syscall-walk class="sw fig not-content" data-ticks={JSON.stringify(ticks)}>
+	<div class="lanes" aria-hidden="true">
+		<span class="lane"><b>Our program</b> ring 3</span><span class="lane k"><b>The kernel</b> ring 0</span>
+		{ticks.map((_, i) => <i class:list={['cell', { k: i % 2 }]} style={`grid-column:${i + 2}`}></i>)}
+	</div>
+	<div class="calls" tabindex="0" role="group" aria-label="The program, with the strace line for each call">
+		{calls.map((c) => <div class="call"><code>{c.code}</code><code class="trace">{c.trace} <span>= <b>{c.result}</b></span></code></div>)}
+	</div>
+	<div class="state">
+		<div><h4>Our program's memory</h4>
+			<div class="vars">
+				<span class="var"><code>file</code><b class="box" data-v="file"></b></span>
+				<span class="var"><code>size</code><b class="box" data-v="size"></b></span>
+				<span class="var"><code>text</code><span class="bytes">{bytes.map((b) => <b class="box" data-byte={b}></b>)}</span></span>
+			</div>
+		</div>
+		<div><h4>The screen</h4><div class="screen"></div></div>
+	</div>
+	<Controls min={0} max={last} label="Moment in the program" />
+	<Says steps={ticks} />
+</syscall-walk>
+
+<script>
+	import { player } from '../scripts/player';
+
+	class SyscallWalk extends HTMLElement {
+		connectedCallback() {
+			const ticks: string[][] = JSON.parse(this.dataset.ticks!);
+			const $ = <T extends Element>(s: string) => this.querySelector<T>(s)!;
+			const $$ = (s: string) => [...this.querySelectorAll<HTMLElement>(s)];
+			const range = $<HTMLInputElement>('input');
+			const put = (el: HTMLElement, on: boolean, value: string) => {
+				el.textContent = on ? value : '';
+				el.classList.toggle('on', on);
+			};
+			player(this, (t, forward) => {
+				$$('.cell').forEach((c, i) => { c.classList.toggle('on', i <= t); c.classList.toggle('now', i === t); });
+				// The strace line appears with the call, its result when the kernel returns.
+				$$('.call').forEach((c, i) => {
+					c.classList.toggle('now', i === t >> 1);
+					c.classList.toggle('sent', t > i * 2);
+					c.classList.toggle('done', t > i * 2 + 1);
+				});
+				$$('.say').forEach((p, i) => p.toggleAttribute('hidden-step', i !== t));
+				put($('[data-v=file]'), t >= 2, '3');
+				put($('[data-v=size]'), t >= 4, '7');
+				$$('[data-byte]').forEach((b) => put(b, t >= 3 && b.dataset.byte !== '', b.dataset.byte!));
+				$('.screen').textContent = t >= 5 ? 'ubuntu' : '';
+				range.setAttribute('aria-valuetext', `Ring ${t % 2 ? 0 : 3}. ${ticks[t][0]}.`);
+				return forward ? 400 : 0;
+			});
+		}
+	}
+	customElements.define('syscall-walk', SyscallWalk);
+</script>
+
+<style is:global>
+	.sw { margin: 2rem 0; font-size: var(--sl-text-sm); }
+	.sw .lanes { display: grid; grid-template-columns: auto repeat(9, 1fr); grid-template-rows: 2rem 2rem; gap: 0.25rem; padding: 1.25rem; border-bottom: 1px solid var(--line); }
+	.sw .lane { grid-area: 1 / 1; align-self: center; padding-inline-end: 1rem; color: var(--sl-color-gray-3); }
+	.sw .lane b { display: inline-block; min-width: 6.25rem; font-weight: 600; color: var(--sl-color-white); }
+	.sw .cell { grid-row: 1; border: 1px solid var(--line); background: transparent; transition: background-color 0.2s; }
+	.sw .k { grid-row: 2; }
+	.sw .cell.on { background: var(--sl-color-white); }
+	.sw .cell.now { background: var(--red); }
+	.sw code { font-family: var(--sl-font-mono); }
+	.sw .calls { padding: 1rem 1.25rem; overflow-x: auto; }
+	.sw .call { width: max-content; min-width: 100%; padding: 0.35rem 0.75rem; border-inline-start: 4px solid transparent; line-height: 1.7; color: var(--sl-color-gray-3); }
+	.sw .call code { display: block; }
+	.sw .call.now { border-color: var(--red); }
+	.sw .call.now code:first-child { color: var(--sl-color-white); }
+	.sw .trace { padding-inline-start: 1.5rem; font-size: 0.8125rem; opacity: 0; transition: opacity 0.2s; }
+	.sw .sent .trace, .sw .done .trace span { opacity: 1; }
+	.sw .trace span { opacity: 0; transition: opacity 0.2s; }
+	.sw .trace b { color: var(--sl-color-accent); }
+	.sw .state { display: flex; flex-wrap: wrap; gap: 1rem 2rem; padding: 0 1.25rem 1.25rem; }
+	.sw h4 { margin: 0 0 0.6rem; font-size: var(--sl-text-sm); font-weight: 600; color: var(--sl-color-white); }
+	.sw .vars { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; }
+	.sw .var { display: flex; align-items: center; gap: 0.5rem; color: var(--sl-color-gray-3); }
+	.sw .bytes { display: flex; gap: 0.2rem; }
+	.sw .box { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border: 1px solid var(--line); font-family: var(--sl-font-mono); color: var(--sl-color-white); }
+	.sw .box.on { outline: 1px solid; font-weight: 700; }
+	.sw .screen { width: 7rem; height: 1.75rem; padding-inline: 0.6rem; border: 1px solid var(--line); font-family: var(--sl-font-mono); line-height: 1.6rem; color: var(--sl-color-white); }
+	@media (max-width: 40rem) { .sw .lane { padding-inline-end: 0.5rem; line-height: 1.2; } .sw .lane b { display: block; min-width: 0; } }
+	@media (prefers-reduced-motion: reduce) { .sw * { transition: none !important; } }
+</style>

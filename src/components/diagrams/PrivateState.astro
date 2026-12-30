@@ -1,0 +1,36 @@
+---
+// From the course: exercises/L02-module-state/README.md, "Let only state.c see the fields".
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#private-state-arrow)';
+const calls = ['rk_state_create', 'rk_state_is_active', 'rk_state_secret', 'rk_state_destroy'];
+---
+
+<Steps
+	slug="private-state"
+	title="One file is responsible for the state"
+	desc="At first, every part of the module can change the state directly. Then the fields are only known in state.c, and main.c has to call one of four functions: create, is_active, secret, and destroy. The compiler refuses state->active in main.c."
+	height={296}
+	phone={366}
+	tabs={["Every file changes the state", "Only state.c does"]}
+	steps={[
+		["A mistake can be anywhere", "Each part of the module writes to the fields directly, so if a field has a wrong value, you have to search every part."],
+		["Only state.c changes the fields", "`main.c` has a pointer to the state, but the compiler only lets it call the four functions that `state.c` offers. If a field has a wrong value, `state.c` is the first place to look."],
+	]}
+>
+	<g data-at="1">
+		<rect class="node" x="24" y="24" width="200" height="56" /><text class="name mid" x="124" y="57">Hide a file</text><rect class="node" x="24" y="120" width="200" height="56" /><text class="name mid" x="124" y="153">Hide a process</text><rect class="node" x="24" y="216" width="200" height="56" /><text class="name mid" x="124" y="249">Load and remove</text>
+		<path class="wire" d="M224,52 H324 Q332,52 332,60 V120 Q332,128 340,128 H474" marker-end={arrow} /><path class="wire" d="M224,148 H474" marker-end={arrow} /><path class="wire" d="M224,244 H324 Q332,244 332,236 V176 Q332,168 340,168 H474" marker-end={arrow} />
+		<rect class="focal" x="480" y="100" width="200" height="96" /><text class="name mid" x="580" y="140">State</text><text class="mid" x="580" y="164">changed by everyone</text>
+	</g>
+	<g data-at="2"><rect class="zone" x="24" y="24" width="200" height="248" /><text class="code name" x="44" y="56">main.c</text><rect class="node" x="44" y="120" width="160" height="56" /><text class="code mid" x="124" y="153">state</text>
+		<rect class="zone" x="392" y="24" width="304" height="248" /><text class="code name" x="412" y="56">state.c</text></g>
+	<g data-at="2"><rect class="focal" x="604" y="92" width="80" height="144" /><text class="code mid" x="644" y="152">active</text><text class="code mid" x="644" y="188">secret</text></g>
+	<g data-at="2">{calls.map((c, i) => <g><rect class="node" x="404" y={60 + 44 * i} width="188" height="40" /><text class="code mid" x="498" y={85 + 44 * i}>{c}</text></g>)}<path class="wire" d="M204,148 H398" marker-end={arrow} />
+		<path class="wire" d="M124,176 V244 Q124,252 132,252 H378" /><path class="no" d="M384,244 l16,16 M400,244 l-16,16" /><text class="code mid" x="308" y="240">state-&gt;active</text></g>
+
+	<Fragment slot="phone">
+		<g data-at="1"><Box x={12} y={84} w={160} h={48} name="Hide a file" /><Box x={12} y={148} w={160} h={48} name="Hide a process" /><Box x={12} y={212} w={160} h={48} name="Load and remove" /><path class="wire" d="M172,108 H196 V156 H214" marker-end={arrow} /><path class="wire" d="M172,172 H214" marker-end={arrow} /><path class="wire" d="M172,236 H196 V188 H214" marker-end={arrow} /><rect class="focal" x="220" y="128" width="128" height="88" /><text class="name mid" x="284" y="160">State</text><text class="mid" x="284" y="182">changed by</text><text class="mid" x="284" y="202">everyone</text></g>
+		<g data-at="2"><Box x={12} y={12} w={336} h={100} name="`main.c" kind="zone" /><rect class="node" x="28" y="50" width="304" height="44" /><text class="code mid" x="180" y="77">state</text><Box x={12} y={164} w={336} h={194} name="`state.c" kind="zone" />{calls.map((c, i) => <g><rect class="node" x="28" y={198 + 38 * i} width="200" height="40" /><text class="code mid" x="128" y={223 + 38 * i}>{c}</text></g>)}<rect class="focal" x="244" y="206" width="88" height="136" /><text class="code mid" x="288" y="260">active</text><text class="code mid" x="288" y="296">secret</text><path class="wire" d="M130,94 V200" marker-end={arrow} /><path class="wire" d="M288,94 V134" /><path class="no" d="M280,138 l16,16 M296,138 l-16,16" /><text class="code end" x="272" y="142">state-&gt;active</text></g>
+	</Fragment>
+</Steps>

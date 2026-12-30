@@ -1,0 +1,51 @@
+---
+// The source card that a <PeekLink to="..."> opens. Native Popover API: Esc and a click elsewhere close it.
+// The source comes from a generated snippet (scripts/kernel-snippets.mjs), never pasted by hand. The first
+// line of the snippet says where it is in the kernel.
+// `note` says what to look at, and `mark` marks it in the code.
+import { Code } from 'astro-expressive-code/components';
+
+interface Props { id: string; name: string; note?: string; mark?: string[] }
+const { id, name, note, mark = [] } = Astro.props;
+
+const snippets = import.meta.glob('../kernel/**/*.c', { query: '?raw', import: 'default', eager: true });
+const match = Object.entries(snippets).find(([path]) => path.endsWith(`/${name}.c`));
+if (!match) throw new Error(`PeekSource: no snippet "${name}". Run: node scripts/kernel-snippets.mjs`);
+const [, version, file, line, code] = (match[1] as string).match(/^\/\* \S+: Linux (\S+), (\S+):(\d+) .*\*\/\n\n([\s\S]*)$/)!;
+for (const m of mark) if (!code.includes(m)) throw new Error(`PeekSource: "${m}" is not in ${name}`);
+const parts = (note ?? '').split('`').map((t, i) => ({ t: i % 2 ? t : t.replaceAll("'", '’'), code: i % 2 === 1 }));
+---
+
+<div id={id} popover="auto" class="peeksrc not-content">
+	<div class="peeksrc-bar">
+		<a href={`https://github.com/torvalds/linux/blob/${version}/${file}#L${line}`}>{file}</a>
+		<span>Linux {version.slice(1)}</span>
+		<button type="button" class="peeksrc-close" popovertarget={id} popovertargetaction="hide" aria-label="Close source">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+		</button>
+	</div>
+	{note && <p class="peeksrc-note">{parts.map((p) => (p.code ? <code>{p.t}</code> : p.t))}</p>}
+	<div class="peeksrc-body"><Code code={code.trimEnd()} lang="c" frame="none" mark={mark} /></div>
+</div>
+
+<style>
+	.peeksrc { width: min(46rem, calc(100vw - 2rem)); max-height: 74vh; margin: auto; padding: 0; border: 2px solid var(--sl-color-gray-5); background: var(--sl-color-bg); color: var(--sl-color-text); overflow: hidden; }
+	.peeksrc:popover-open { display: flex; flex-direction: column; }
+	.peeksrc.placed { position: absolute; inset: auto; margin: 0; }
+	.peeksrc-bar { display: flex; align-items: center; gap: 0.9rem; padding: 0.2rem 0.4rem 0.2rem 1.25rem; border-bottom: 1px solid var(--line); font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+	.peeksrc-bar a { color: var(--sl-color-text-accent); text-underline-offset: 0.2em; font-family: var(--sl-font-mono); overflow-wrap: anywhere; }
+	.peeksrc-close { display: inline-flex; margin-inline-start: auto; padding: 0.7rem; border: 0; background: none; color: var(--sl-color-gray-2); cursor: pointer; }
+	.peeksrc-close:hover { color: var(--sl-color-accent); }
+	.peeksrc-close svg { width: 1.05rem; height: 1.05rem; }
+	.peeksrc-note { margin: 0; padding: 0.8rem 1.25rem; border-bottom: 1px solid var(--line); line-height: 1.65; color: var(--sl-color-gray-2); }
+	.peeksrc-body { flex: 1; min-height: 0; overflow: auto; }
+	.peeksrc-body :global(pre) { margin: 0; border: 0; }
+	@media (prefers-reduced-motion: no-preference) {
+		.peeksrc:popover-open { animation: peek-in 0.12s ease; }
+		@keyframes peek-in { from { opacity: 0; } }
+	}
+	/* On a phone, a sheet at the bottom of the screen. */
+	@media (max-width: 34rem) {
+		.peeksrc { position: fixed; inset: auto 0 0 0; width: 100vw; max-width: 100vw; max-height: 82vh; margin: 0; }
+	}
+</style>

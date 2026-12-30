@@ -1,0 +1,27 @@
+---
+// The list of all terms on the glossary page. A new file in src/content/docs/glossary/ appears here by itself.
+import { getCollection } from 'astro:content';
+const all = (await getCollection('docs', (d) => d.id.startsWith('glossary/'))).sort((a, b) => a.data.title.localeCompare(b.data.title));
+---
+
+{[...new Set(all.map((t) => t.data.kind))].sort().map((kind) => (
+	<section class="not-content">
+		<h2 id={kind!.toLowerCase().replaceAll(' ', '-')}>{kind}</h2>
+		<dl class="terms">{all.filter((t) => t.data.kind === kind).map((t) => <div><dt><a href={`/${t.id}/`}>{t.data.title}</a>{t.data.attack && <span>{t.data.attack.join(', ')}</span>}</dt><dd>{t.data.description?.replaceAll("'", '’')}</dd></div>)}</dl>
+	</section>
+))}
+
+<style>
+	h2 { margin: 2.5rem 0 0.75rem; font-size: var(--sl-text-h4); color: var(--sl-color-white); }
+	span { display: block; font-family: var(--sl-font-mono); font-size: var(--sl-text-xs); color: var(--sl-color-gray-3); }
+	.terms { margin: 0; border-top: 1px solid var(--line); }
+	.terms div { position: relative; display: grid; grid-template-columns: 11rem 1fr; gap: 0.25rem 1.5rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+	.terms div:hover a { text-decoration: underline; text-underline-offset: 0.2em; }
+	dt, dd { margin: 0; line-height: 1.6; }
+	dd { color: var(--sl-color-gray-2); }
+	a { font-weight: 600; color: var(--sl-color-text-accent); text-decoration: none; }
+	a::after { content: ''; position: absolute; inset: 0; }
+	a:focus-visible { outline: none; }
+	a:focus-visible::after { outline: 3px solid var(--red); outline-offset: -3px; }
+	@media (max-width: 40rem) { .terms div { grid-template-columns: 1fr; } }
+</style>

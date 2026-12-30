@@ -1,0 +1,73 @@
+---
+// The idea behind every rootkit: code on the path of an answer, one question, and a changed answer. The drawing stays the same, only the names change.
+import Steps from '../Steps.astro';
+const arrow = 'url(#one-question-arrow)';
+const cases = [
+	{ program: 'ls', asks: 'Which files are here?', by: 'getdents64', ours: 'secret', change: 'Leave it out' },
+	{ program: 'ps', asks: 'Which processes are there?', by: 'getdents64', ours: '1395', change: 'Leave it out' },
+	{ program: 'lsmod', asks: 'Which modules are loaded?', by: 'm_show', ours: 'rklings', change: 'Leave it out' },
+	{ program: 'mkdir', asks: 'Create this folder', by: 'mkdir', ours: 'rklings.e', change: 'Make it root' },
+];
+---
+
+<Steps
+	slug="one-question"
+	title="One question, and a changed answer"
+	desc="A program asks the kernel something, and a function of the kernel answers. The rootkit's code runs there and asks whether this is ours. If it isn't, the answer passes unchanged. If it is, the rootkit changes it. The same drawing describes hiding a file from ls, a process from ps, and a module from lsmod, and giving root to a program that creates a folder with a special name."
+	height={336}
+	phone={452}
+	tabs={['Hide a file', 'Hide a process', 'Hide itself', 'Take an order']}
+	steps={[
+		["The name is left out", "The kernel has the whole list. The rootkit lets every name pass except its own, so `ls` prints a list that looks complete."],
+		["The same function, another name", "Each process has a folder in `/proc`, so `ps` asks the same question as `ls`. Hiding a process means leaving out a number."],
+		["The rootkit leaves itself out", "`lsmod` gets one line for each module. The rootkit skips the line that describes it, and keeps running."],
+		["The same question, another change", "The rootkit can also change what happens. A folder with a special name is an order, and every other folder is created as usual."],
+	]}
+>
+	<rect class="node" x="40" y="16" width="640" height="56" />
+	<rect class="zone" x="40" y="128" width="640" height="192" /><text class="name" x="60" y="156">Kernel</text>
+	<path class="wire" d="M144,72 V190" marker-end={arrow} />
+	<rect class="node" x="60" y="196" width="168" height="72" /><text class="mid" x="144" y="224">Its function</text>
+	<path class="wire" d="M228,232 H264" marker-end={arrow} />
+	<rect class="focal" x="270" y="188" width="180" height="88" /><text class="name mid" x="360" y="222">Is it ours?</text>
+	<path class="wire" d="M450,212 H472 Q480,212 480,204 V188 Q480,180 488,180 H498" marker-end={arrow} />
+	<path class="wire" d="M450,252 H472 Q480,252 480,260 V276 Q480,284 488,284 H498" marker-end={arrow} />
+	<text class="end" x="472" y="180">no</text><text class="end" x="472" y="300">yes</text>
+	<rect class="node" x="504" y="152" width="140" height="56" /><text class="mid" x="574" y="185">Unchanged</text>
+	<rect class="node" x="504" y="256" width="140" height="56" />
+	<path class="wire" d="M574,152 V78" marker-end={arrow} /><path class="wire" d="M644,284 H652 Q660,284 660,276 V78" marker-end={arrow} />
+	<text x="156" y="106">question</text><text class="end" x="562" y="106">answer</text>
+	{cases.map((c, i) => <g data-at={String(i + 1)}>
+		<text class="code name" x="60" y="50">{c.program}</text><text x="136" y="49">{c.asks}</text>
+		<text class="code mid" x="144" y="250">{c.by}</text>
+		<text class="code mid" x="360" y="252">{c.ours}</text>
+		<text class="name mid" x="574" y="289">{c.change}</text>
+	</g>)}
+
+	<Fragment slot="phone">
+		<rect class="node" x="12" y="12" width="336" height="64" />
+		<rect class="zone" x="4" y="124" width="352" height="320" />
+		<text class="name" x="76" y="150">Kernel</text>
+		<path class="wire" d="M60,76 V164" marker-end={arrow} />
+		<text x="72" y="106">question</text>
+		<text class="end" x="316" y="106">answer</text>
+		<rect class="node" x="20" y="170" width="232" height="60" />
+		<text class="mid" x="136" y="195">Its function</text>
+		<path class="wire" d="M136,230 V256" marker-end={arrow} />
+		<rect class="focal" x="20" y="262" width="232" height="60" />
+		<text class="name mid" x="136" y="288">Is it ours?</text>
+		<path class="wire" d="M86,322 V362" marker-end={arrow} />
+		<path class="wire" d="M220,322 V362" marker-end={arrow} />
+		<text x="98" y="346">no</text>
+		<text x="232" y="346">yes</text>
+		<rect class="node" x="20" y="368" width="132" height="48" />
+		<text class="mid" x="86" y="397">Unchanged</text>
+		<rect class="node" x="168" y="368" width="132" height="48" />
+		<path class="wire" d="M234,416 V430" />
+		<path class="wire" d="M86,416 V430 H328 V82" marker-end={arrow} />
+		{cases.map((c, i) => <g data-at={String(i + 1)}>
+			<text class="code name" x="28" y="38">{c.program}</text><text x="28" y="62">{c.asks}</text>
+			<text class="code mid" x="136" y="217">{c.by}</text><text class="code mid" x="136" y="310">{c.ours}</text><text class="name mid" x="234" y="398">{c.change}</text>
+		</g>)}
+	</Fragment>
+</Steps>

@@ -1,0 +1,148 @@
+---
+title: Protection rings
+description: How the processor keeps programs out of the kernel, and why root isn't enough to get in.
+---
+
+import Video from '../../../../components/Video.astro';
+import Cards from '../../../../components/Cards.astro';
+import Ask from '../../../../components/Ask.astro';
+import Next from '../../../../components/Next.astro';
+import RingGuard from '../../../../components/diagrams/RingGuard.astro';
+
+The kernel writes the page tables. If any program could do the same, separate memory would be useless,
+because a program could edit its own page table and read whatever it liked.
+
+The instructions of a program run directly on the processor, without passing through the kernel, so the processor has to do the checking.
+
+For this, it always runs code at a level of privilege, called a *protection ring*. There are four, but Linux only
+uses two: the kernel runs in ring 0, which is allowed to do everything, and programs run in ring 3.
+
+The rings are drawn around each other, with the most privileged one in the middle. Choose who is running, and see what the processor allows:
+
+<RingGuard />
+
+The processor knows which memory belongs to the kernel from the page table. Next to read, write, and execute, each line says whether programs can use the page, or only the kernel.
+
+Programs in ring 3 run in *user space*, also called *userland*, and code in ring 0 runs in *kernel space*. You'll see
+both terms throughout the book.
+
+## Trying to read the kernel's memory
+
+On the processors that this book uses, addresses that start with `0xffff` are reserved for the kernel. The file `/proc/kallsyms` lists the names in the kernel with their addresses, and `_text` is the start of its code:
+
+```console
+# grep -w _text /proc/kallsyms
+ffffffffaec00000 T _text
+```
+
+This program tries to read the address that you give it:
+
+```c title="peek.c"
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(int argc, char **argv)
+{
+	const char *kernel = (const char *)strtoul(argv[1], NULL, 16);
+
+	printf("Reading kernel memory...\n");
+	printf("Got: %d\n", *kernel);
+	return 0;
+}
+```
+
+Use the address from your own output, because it changes at each start:
+
+```console
+# gcc -o peek peek.c
+# ./peek ffffffffaec00000
+Reading kernel memory...
+Segmentation fault         (core dumped) ./peek ffffffffaec00000
+```
+
+*Segmentation fault* is the message for a program that was ended because it used memory that it isn't allowed to
+use. The second `printf` never ran, although you're root in the virtual machine.
+
+## Why a program can't change its page table
+
+A page table is in the kernel's memory, so a program that tries to change it is ended in the same way.
+
+It can't switch to a page table of its own either. A register tells the processor which page table to use, and only code in
+ring 0 can change that register.
+
+## Is root in ring 0?
+
+The processor keeps the current ring in a register named `cs`, and a program is allowed to read it. C has no way to
+name a register, so this program uses one line of assembly to copy it. The register also contains other information, and `& 3` keeps only the part with the ring:
+
+```c title="ring.c"
+#include <stdio.h>
+
+int main(void)
+{
+	unsigned short cs;
+
+	asm("mov %%cs, %0" : "=r"(cs));
+	printf("Running in ring %d\n", cs & 3);
+	return 0;
+}
+```
+
+```console
+# gcc -o ring ring.c
+# ./ring
+Running in ring 3
+```
+
+<Ask>But I'm root. Why isn't it ring 0?</Ask>
+
+Root and ring 0 are different things:
+
+<Cards items={[
+	{ icon: "user", title: "Root", text: "An account. The kernel decides what each account may do." },
+	{ icon: "chip", title: "Ring 0", text: "A state of the processor, which only checks the ring and doesn't know about accounts." },
+]} />
+
+## From root to ring 0
+
+An attacker who is root still has to get code into the kernel. The usual way is the one that you used for `hello`: loading a module.
+
+A defender can close this way, and these three files say whether it's open:
+
+```console
+# cat /proc/sys/kernel/modules_disabled
+0
+# cat /sys/module/module/parameters/sig_enforce
+N
+# cat /sys/kernel/security/lockdown
+[none] integrity confidentiality
+```
+
+Here, all of them leave it open:
+
+<Cards items={[
+	{ icon: "stop", title: "modules_disabled", text: "0 means that root can load modules. After you set it to 1, nobody can load one until the next restart." },
+	{ icon: "key", title: "sig_enforce", text: "`N` means that the kernel accepts modules without a valid signature." },
+	{ icon: "shield", title: "lockdown", text: "`none` is selected, so it adds no limits. With `integrity`, a module needs a valid signature. Many distributions choose it when Secure Boot is on." },
+]} />
+
+An attacker has to know this in advance. PUMAKIT checks whether Secure Boot is on before it loads its module.
+
+## Further reading
+
+<Video id="17BqelqOe1E" title="Why Does sudo Work" author="Ryan Baker" length="22:38">
+
+What root is, and how the kernel decides who may open a file.
+
+</Video>
+
+- Kaiwan N. Billimoria, *Linux Kernel Programming*, 2nd edition, chapter 6, compares the
+  privilege levels of Intel and ARM processors.
+- [Putting the "You" in CPU](https://cpu.land/), chapter 1, explains how the processor runs
+  programs and why it needs these levels.
+
+<Next question="How does a program do something that it isn't allowed to do?" href="/foundations/meet-the-kernel/system-calls/" page="1.8 System calls">
+
+A program in ring 3 can't use the disk either, yet `cat` and many other programs read files all the time.
+
+</Next>

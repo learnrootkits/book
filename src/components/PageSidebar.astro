@@ -1,0 +1,119 @@
+---
+// The side column: the headings of the page, and below them the reader's code as it should be at the end of the page.
+// A file opens in a panel. On a phone, a button next to "On this page" opens it.
+import Default from '@astrojs/starlight/components/PageSidebar.astro';
+import { Code } from '@astrojs/starlight/components';
+import File from './tree/File.astro';
+import Folder from './tree/Folder.astro';
+import { listPages } from '../middleware';
+import { added, codeAt } from '../states';
+
+const pages = listPages(Astro.locals.starlightRoute.sidebar);
+const here = pages.findIndex((p) => p.href === Astro.url.pathname);
+// The chapters after the last one with saved code don't show any.
+const inBook = Astro.url.pathname.startsWith('/foundations/');
+const { page, files, before } = codeAt(inBook ? pages.slice(0, here + 1).map((p) => p.label) : []);
+const shown = Object.entries(files).sort(([a], [b]) => Number(b.includes('/')) - Number(a.includes('/')) || a.localeCompare(b)).map(([path, text]) => ({
+	path, text: text.trimEnd(), name: path.split('/').pop()!,
+	lang: path.endsWith('.sh') ? 'bash' : path.endsWith('Makefile') ? 'make' : 'c',
+	// A file that is new on the first page of the module has no earlier version to compare with.
+	marks: before[path] === text ? [] : added(before[path], text),
+}));
+const first = Math.max(0, shown.findIndex((f) => f.marks.length));
+const inside = shown.filter((f) => f.path.includes('/')), beside = shown.filter((f) => !f.path.includes('/'));
+const total = (list: typeof shown) => list.reduce((n, f) => n + f.marks.length, 0);
+const archive = `code-${page}.tar.gz`;
+const unpack = [files['rklings/Makefile'] && '$ mv code/rklings code/rklings-old', files['check.sh'] && '$ mv code/check.sh code/check-old.sh', `$ tar -xf ~/Downloads/${archive} -C code`].filter(Boolean).join('\n');
+const count = (n: number) => `${n} new ${n === 1 ? 'line' : 'lines'} on this page`;
+---
+
+<Default />
+{shown.length > 0 && (
+	<>
+		<button class="bar-code" type="button" data-file={first}>Your code</button>
+		<nav class="tree" aria-labelledby="your-code">
+			<h2 id="your-code">Your code</h2>
+			<Folder name="code" added={total(shown)}>
+				<li><Folder name="rklings" added={total(inside)}>{inside.map((f) => <File name={f.name} n={shown.indexOf(f)} added={f.marks.length} />)}</Folder></li>
+				{beside.map((f) => <File name={f.name} n={shown.indexOf(f)} added={f.marks.length} />)}
+			</Folder>
+		</nav>
+
+		<dialog class="code-panel" aria-labelledby="code-title">
+			<header>
+				<div><h2 id="code-title">Your code</h2><p>As it should be at the end of this page. New lines are green.</p></div>
+				<a href={`/code/${archive}`} download={archive}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></svg>Download</a>
+				<button class="close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+			</header>
+			<div class="names">{shown.map((f, i) => <button type="button" data-file={i}>{f.name}{f.marks.length > 0 && <span title={count(f.marks.length)} aria-label={count(f.marks.length)} role="img">+{f.marks.length}</span>}</button>)}</div>
+			<div class="body">
+				{shown.map((f) => <section aria-label={f.path} hidden><Code code={f.text} lang={f.lang} ins={f.marks} frame="none" /></section>)}
+				<div class="unpack">
+					<p>To continue from here with these files, download them. Then rename your own, and unpack the download in your lab folder:</p>
+					<Code code={unpack} lang="console" />
+				</div>
+			</div>
+		</dialog>
+	</>
+)}
+
+<script>
+	const panel = document.querySelector<HTMLDialogElement>('.code-panel');
+	const names = panel?.querySelectorAll<HTMLButtonElement>('.names button');
+	const sections = panel?.querySelectorAll('section');
+	function show(n: number) {
+		sections!.forEach((s, i) => (s.hidden = i !== n));
+		names!.forEach((b, i) => b.setAttribute('aria-pressed', String(i === n)));
+		names![n].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		// Start at the first line that changed.
+		const body = panel!.querySelector('.body')!, mark = sections![n].querySelector('.ec-line.ins');
+		body.scrollTop = mark ? mark.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 96 : 0;
+	}
+	for (const b of document.querySelectorAll<HTMLButtonElement>('[data-file]')) b.addEventListener('click', () => {
+		if (!panel!.open) panel!.showModal();
+		show(Number(b.dataset.file));
+	});
+	panel?.querySelector('.close')!.addEventListener('click', () => panel.close());
+	// A click next to the panel closes it.
+	panel?.addEventListener('click', (e) => { if (e.target === panel) panel.close(); });
+</script>
+
+<style>
+	button { font-family: inherit; cursor: pointer; }
+	/* As wide as Starlight makes the list of headings above it */
+	.tree { display: none; box-sizing: content-box; width: calc((100vw - var(--sl-sidebar-width) - 2 * var(--sl-content-pad-x) - 2 * var(--sl-sidebar-pad-x)) * 0.25); max-width: calc(var(--sl-sidebar-width) - 2 * var(--sl-sidebar-pad-x)); padding: 0.75rem var(--sl-sidebar-pad-x) 2rem; }
+	.tree h2 { margin: 0 0 0.5rem; font-size: var(--sl-text-h5); line-height: var(--sl-line-height-headings); color: var(--sl-color-white); }
+	.names button > span { font-weight: 600; color: var(--new); }
+	.tree, .code-panel { --new: #57b87b; }
+	:global([data-theme='light']) :is(.tree, .code-panel) { --new: #1a7a3c; }
+
+	/* Up to this width, Starlight shows "On this page" as a bar at the top. */
+	.bar-code { position: fixed; z-index: var(--sl-z-index-toc); top: calc(var(--sl-nav-height) + (var(--sl-mobile-toc-height) - 2.5rem) / 2); inset-inline-end: 1rem; height: 2.5rem; padding: 0 0.75rem; border: 2px solid var(--sl-color-gray-5); background: var(--sl-color-black); font-size: var(--sl-text-xs); color: var(--sl-color-gray-1); }
+	.bar-code:hover { color: var(--sl-color-accent); }
+	:global(:has(.bar-code) mobile-starlight-toc summary) { padding-inline-end: 7rem; }
+	@media (min-width: 72rem) { .bar-code { display: none; } .tree { display: block; } }
+
+	dialog { width: min(48rem, 100%); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; border-inline-start: 2px solid var(--sl-color-gray-5); background: var(--sl-color-bg); color: var(--sl-color-gray-2); overscroll-behavior: contain; }
+	dialog[open] { display: flex; flex-direction: column; animation: slide 0.2s ease-out; }
+	dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+	@keyframes slide { from { transform: translateX(2rem); opacity: 0; } }
+	header { display: flex; align-items: center; gap: 0.75rem; padding: 1.25rem 1.5rem 1rem; }
+	header div { flex: 1; min-width: 0; }
+	header h2 { margin: 0; font-size: 1.375rem; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; color: var(--sl-color-white); }
+	header p { margin: 0.15rem 0 0; font-size: var(--sl-text-sm); line-height: 1.5; }
+	a { flex: none; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.875rem; background: var(--sl-color-white); font-size: var(--sl-text-sm); font-weight: 600; color: var(--sl-color-black); text-decoration: none; }
+	a:hover { background: var(--red); color: #fff; }
+	svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+	.close { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 0; background: none; color: inherit; }
+	.close:hover { color: var(--sl-color-accent); }
+	.names { flex: none; display: flex; padding-inline: 1rem; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+	.names button { flex: none; display: flex; gap: 0.4rem; min-height: 2.5rem; padding: 0.6rem 0.5rem; border: 0; border-bottom: 4px solid transparent; background: none; font: var(--sl-text-xs)/1.5 var(--sl-font-mono); color: var(--sl-color-gray-3); }
+	.names button:focus-visible { outline-offset: -3px; }
+	.names button:hover { color: var(--sl-color-accent); }
+	.names [aria-pressed='true'] { border-color: var(--red); font-weight: 600; color: var(--sl-color-white); }
+	.body { flex: 1; min-height: 0; overflow-y: auto; padding: 1.25rem 1.5rem 2rem; overscroll-behavior: contain; }
+	.unpack { margin-top: 2rem; }
+	.unpack p { margin: 0 0 0.875rem; line-height: 1.6; }
+	@media (max-width: 40rem) { header { padding: 1rem; } header p { display: none; } .names { padding-inline: 0.5rem; } .body { padding: 1rem; } }
+	@media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
+</style>

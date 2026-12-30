@@ -1,0 +1,121 @@
+---
+title: Your first module
+description: Put your own code into a running kernel, and take it out again.
+---
+
+import Next from '../../../components/Next.astro';
+import Opener from '../../../components/Opener.astro';
+
+A *loadable kernel module*, or *LKM*, is a piece of code that can be added to a kernel while it's running. Most people just say *module*.
+
+<Opener of="first-module" />
+
+Our first one only prints two messages, but it runs inside the kernel, which is also where a rootkit hides.
+
+You'll type it, build it, and load it. We'll explain how it works in Chapter 2, so it's fine if some lines aren't clear yet.
+
+## Writing it
+
+Start the virtual machine if it isn't running, and leave it open.
+
+Then open a second terminal on your own computer. In your lab folder, create a folder for the module:
+
+```console
+$ mkdir code/hello
+```
+
+Write this code in `code/hello/hello.c`:
+
+```c title="hello.c" {5,11}
+#include <linux/module.h>
+
+static int hello_init(void)
+{
+	pr_info("hello: loaded\n");
+	return 0;
+}
+
+static void hello_exit(void)
+{
+	pr_info("hello: unloaded\n");
+}
+
+module_init(hello_init);
+module_exit(hello_exit);
+
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("Prints a message when it is loaded and removed");
+```
+
+The two marked lines write the messages: one when the module arrives, and one when it leaves.
+
+:::note[If your editor marks `pr_info` as an error]
+Your code is fine. Your computer also has a `linux/module.h` for ordinary programs, and the editor has found that one.
+
+[Writing code in your own editor](/getting-started/setting-up-a-lab/#writing-code-in-your-own-editor) shows how to fix this.
+:::
+
+The module also needs a `Makefile`, which says how to build it.
+
+Write this in `code/hello/Makefile`:
+
+```make title="Makefile"
+obj-m += hello.o
+
+all:
+	make -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) modules
+```
+
+The last line has to start with a tab. If your editor inserts spaces instead, the next step stops with the message `missing separator`.
+
+## Building it
+
+Go back to the virtual machine. It can see the files that you've just written:
+
+```console
+# cd /root/code/hello
+# make
+```
+
+`make` prints a few lines, and possibly some warnings that you can ignore. When it's finished, the folder contains `hello.ko`, which is the module.
+
+:::note[If make says that build doesn't exist]
+Ubuntu has updated its kernel, and the build tools for the new one are missing. Install them, and try again:
+
+```console
+# apt install -y linux-headers-$(uname -r)
+# make
+```
+:::
+
+## Loading it
+
+The `insmod` command inserts a module into the kernel. Our message goes to the kernel's own list of messages, and `dmesg` prints that list:
+
+```console
+# insmod ./hello.ko
+# dmesg | tail -n 1
+[   16.776269] hello: loaded
+```
+
+Your code wrote that line from inside the kernel. The number in front is the time in seconds since the virtual machine started, so yours will be different.
+
+## Taking it out
+
+The module is still there. Remove it with `rmmod`, and look at the last message again:
+
+```console
+# rmmod hello
+# dmesg | tail -n 1
+[   16.837723] hello: unloaded
+```
+
+A rootkit in a module is loaded in exactly this way.
+
+Keep the folder, because we'll come back to it in Chapter 2. You can turn the virtual machine off with `poweroff`.
+
+<Next question="Why do rootkits go into the kernel?" href="/foundations/meet-the-kernel/" page="Chapter 1: Meet the kernel">
+
+You've run code in the kernel. To see what it could do there, we first need to know what a kernel is.
+
+</Next>

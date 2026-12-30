@@ -1,0 +1,56 @@
+---
+// Where the folder name is when the hook runs: the handler gets one register frame whose first
+// value points to the real system call registers, and di holds the pointer to the name.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#arg-registers-arrow)';
+---
+
+<Steps
+	slug="arg-registers"
+	title="Finding the name a program asked for"
+	desc="The hook receives one register frame. Its first argument points to the real system call registers. There, di holds a pointer into the program's memory, where the folder name rklings.ping is stored."
+	height={248}
+	phone={364}
+>
+	<rect class="node" x="24" y="72" width="196" height="96" />
+	<text class="name" x="40" y="100">The hook gets</text>
+	<text class="code mid" x="122" y="134">regs</text>
+	<text x="122" y="156" class="sub mid">argument 0: a pointer</text>
+
+	<path class="wire" d="M220,120 H300" marker-end={arrow} />
+	<text class="code lbl mid" x="260" y="108">arg 0</text>
+
+	<rect class="zone" x="300" y="24" width="212" height="192" />
+	<text class="name" x="316" y="52">The real arguments</text>
+	<rect class="focal" x="316" y="68" width="180" height="40" />
+	<text class="code" x="332" y="93">di</text><text x="372" y="93">the folder name</text>
+	<text class="code" x="332" y="137">si</text><text x="372" y="137">(used by mkdirat)</text>
+	<text class="code" x="332" y="177">dx</text><text x="372" y="177">the permissions</text>
+
+	<path class="wire" d="M496,88 H560" marker-end={arrow} />
+	<rect class="node" x="560" y="56" width="136" height="64" />
+	<text class="name mid" x="628" y="82">user space</text>
+	<text class="code mid" x="628" y="104">rklings.ping</text>
+
+	<Fragment slot="phone">
+		<Box x={12} y={12} w={336} h={64} name="The hook gets" sub="`regs" />
+		<path class="wire" d="M180,76 V110" marker-end={arrow} />
+		<text x="194" y="98">argument 0</text>
+		<Box x={12} y={116} w={336} h={140} name="The real arguments" kind="zone" />
+		<rect class="focal" x="28" y="156" width="304" height="32" />
+		<text class="code" x="44" y="177">di</text>
+		<text x="84" y="177">the folder name</text>
+		<text class="code" x="44" y="209">si</text>
+		<text x="84" y="209">(used by mkdirat)</text>
+		<text class="code" x="44" y="239">dx</text>
+		<text x="84" y="239">the permissions</text>
+		<path class="wire" d="M300,188 V282" marker-end={arrow} />
+		<Box x={12} y={288} w={336} h={64} name="User space" sub="`rklings.ping" />
+	</Fragment>
+</Steps>
+
+<style>
+	.sub { fill: var(--sl-color-gray-3); font-size: 13px; }
+	.lbl { fill: var(--sl-color-gray-2); font-size: 13px; }
+</style>

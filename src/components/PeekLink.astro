@@ -1,0 +1,83 @@
+---
+// Inline trigger for a source popover. Pairs with <PeekSource id="..."/>.
+// Uses the native Popover API, so a click works without the script. The script opens it on hover as well,
+// puts it next to the link, and keeps it open after a click.
+interface Props {
+	to: string;
+}
+const { to } = Astro.props;
+---
+
+<button type="button" class="peeklink" popovertarget={to} aria-haspopup="dialog">
+	<svg class="peeklink-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="M16 18l6-6-6-6" />
+		<path d="M8 6l-6 6 6 6" />
+	</svg>
+	<span class="peeklink-text"><slot /></span>
+</button>
+
+<script>
+	for (const link of document.querySelectorAll<HTMLButtonElement>('.peeklink')) {
+		const card = document.getElementById(link.getAttribute('popovertarget')!)!;
+		let timer = 0;
+		let kept = false;
+		const later = (f: () => void, ms: number) => { clearTimeout(timer); timer = window.setTimeout(f, ms); };
+		const hide = () => { if (!kept && card.matches(':popover-open')) card.hidePopover(); };
+
+		card.addEventListener('toggle', (e) => {
+			if ((e as ToggleEvent).newState === 'closed') { kept = false; return; }
+			if (matchMedia('(max-width: 34rem)').matches) return; // a sheet at the bottom of the screen
+			const box = link.getBoundingClientRect();
+			const below = innerHeight - box.bottom - 24;
+			const above = box.top - 88; // the bar at the top of the page
+			const up = below < Math.min(card.offsetHeight, 320) && above > below;
+			card.style.maxHeight = `${up ? above : below}px`;
+			card.style.top = `${scrollY + (up ? box.top - card.offsetHeight - 8 : box.bottom + 8)}px`;
+			card.style.left = `${Math.max(16, Math.min(box.left, document.documentElement.clientWidth - card.offsetWidth - 16))}px`;
+			card.classList.add('placed');
+		});
+		link.addEventListener('pointerenter', (e) => {
+			if (e.pointerType === 'mouse') later(() => { if (!card.matches(':popover-open')) card.showPopover(); }, 150);
+		});
+		link.addEventListener('pointerleave', () => later(hide, 250));
+		card.addEventListener('pointerenter', () => clearTimeout(timer));
+		card.addEventListener('pointerleave', () => later(hide, 250));
+		link.addEventListener('click', (e) => {
+			clearTimeout(timer);
+			if (card.matches(':popover-open') && !kept) e.preventDefault(); // hover opened it, so don't close it
+			kept = !kept;
+		});
+	}
+</script>
+
+<style>
+	/* A larger place to tap than the text itself */
+	.peeklink::after { content: ''; position: absolute; inset: -0.65rem 0; }
+	.peeklink {
+		position: relative;
+		font: inherit;
+		font-family: var(--sl-font-mono);
+		font-size: 0.9em;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25em;
+		padding: 0.05em 0.15em;
+		margin: 0;
+		background: none;
+		border: 0;
+		border-bottom: 1px dashed var(--sl-color-accent);
+		color: var(--sl-color-accent);
+		cursor: pointer;
+		line-height: 1.2;
+	}
+	.peeklink:hover,
+	.peeklink:focus-visible {
+		border-bottom-style: solid;
+	}
+	.peeklink-glyph {
+		width: 0.85em;
+		height: 0.85em;
+		color: var(--sl-color-accent);
+		flex: none;
+	}
+</style>

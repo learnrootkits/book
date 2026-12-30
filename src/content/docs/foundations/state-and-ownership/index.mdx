@@ -1,0 +1,28 @@
+---
+title: State and ownership
+description: Give the rootkit a memory, so you can decide when it hands out root, and give everything back when it leaves.
+---
+
+import Next from '../../../../components/Next.astro';
+
+The rootkit from the last chapter gives root to anyone who creates a folder named `rklings.e`. It starts the moment you load it, and the only way to turn it off is to remove the module.
+
+What a module remembers is called its *state*. We'll give the rootkit one setting, whether it is active, so you can decide when it hands out root.
+
+A single value can live in a variable, which the kernel removes together with the module. For anything that arrives later, such as the name of a file to hide, the module has to ask the kernel for memory, and it has to return that memory itself.
+
+We continue with `rklings`, the module from [Giving yourself root](/foundations/first-kernel-module/giving-yourself-root/). Its state will decide whether the hook escalates. You'll build it in these steps:
+
+1. [Remembering a setting](/foundations/state-and-ownership/remembering-a-setting/): give the module a value when you load it.
+2. [Asking for memory](/foundations/state-and-ownership/asking-for-memory/): get memory from the kernel while the module is running.
+3. [Memory that is lost](/foundations/state-and-ownership/lost-memory/): forget to return it, and find the module that asked for it.
+4. [Undoing a failed load](/foundations/state-and-ownership/undoing-a-failed-load/): clean up when the module can't start.
+5. [A file for the state](/foundations/state-and-ownership/state-file/): give one file the responsibility for it.
+
+A mistake with memory in the kernel isn't cleaned up for you. It can make a rootkit crash the computer or use more and more memory, and both can give it away.
+
+<Next question="Can we choose a value when we load the module?" href="/foundations/state-and-ownership/remembering-a-setting/" page="3.1 Remembering a setting">
+
+Let's start with a single value: whether the rootkit is active.
+
+</Next>

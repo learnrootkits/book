@@ -1,0 +1,39 @@
+---
+// Things to compare or list, one card each. `x` in the text becomes code. `lines` shows a small listing,
+// and a line that starts with ! has a red bar.
+import { icons } from './icons';
+interface Card { icon?: keyof typeof icons; title: string; text?: string; lines?: string[] }
+interface Props { items: Card[] }
+const { items } = Astro.props;
+const parts = (s: string) => s.split('`').map((t, i) => ({ t: i % 2 ? t : t.replaceAll("'", '’'), code: i % 2 === 1 }));
+---
+
+<ul class="cards not-content" data-n={items.length}>
+	{items.map((c) => (
+		<li>
+			<div class="top">
+				{c.icon && <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[c.icon]} /></svg>}
+				<strong>{parts(c.title).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</strong>
+			</div>
+			{c.text && <p>{parts(c.text).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</p>}
+			{c.lines && <div class="lines">{c.lines.map((l) => <span class:list={{ hit: l.startsWith('!') }}>{l.replace(/^!/, '')}</span>)}</div>}
+		</li>
+	))}
+</ul>
+
+<style>
+	.cards { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin: 1.75rem 0; padding: 0; }
+	.cards[data-n='3'] { grid-template-columns: 1fr; }
+	li { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; margin: 0; padding: 1.25rem; border: 1px solid var(--line); background: var(--panel); }
+	.top { display: flex; align-items: center; gap: 0.75rem; }
+	svg { flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: var(--sl-color-white); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+	strong { min-width: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.4; color: var(--sl-color-white); overflow-wrap: anywhere; }
+	p { margin: 0; line-height: 1.65; color: var(--sl-color-gray-2); }
+	.cards[data-n='3'] li:has(svg) p { padding-inline-start: 2.25rem; }
+	code { font-family: var(--sl-font-mono); font-size: 0.9em; }
+	strong code { font-size: 0.82em; }
+	.lines { display: grid; margin-top: auto; padding-top: 0.6rem; border-top: 1px solid var(--line); font-family: var(--sl-font-mono); font-size: var(--sl-text-sm); line-height: 1.8; color: var(--sl-color-white); }
+	.lines span { white-space: pre-wrap; padding-inline: 0.5rem; }
+	.lines .hit { box-shadow: inset 4px 0 var(--red); font-weight: 600; }
+	@media (max-width: 40rem) { .cards { grid-template-columns: 1fr; } }
+</style>

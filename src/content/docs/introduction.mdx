@@ -1,0 +1,120 @@
+---
+title: Introduction
+description: What this book teaches, who it's for, and how to use it.
+next:
+  label: "Setting up a lab"
+---
+
+import Video from '../../components/Video.astro';
+import Next from '../../components/Next.astro';
+import Cards from '../../components/Cards.astro';
+import Ask from '../../components/Ask.astro';
+import Roadmap from '../../components/Roadmap.astro';
+import Rklings from '../../components/diagrams/Rklings.astro';
+
+Welcome to *The Rootkit Book*, an introductory book about Linux rootkits. A rootkit is software
+that lets an attacker control a computer while hiding from the people who use it.
+
+In this book you build one, starting with a few lines of C. It takes its orders through `mkdir`,
+the ordinary command for creating a folder, and the folder name `rklings.e` is the order that
+makes you root, the account with full control.
+
+This is how it will work when it's finished:
+
+<Rklings />
+
+Names such as `rklings.e` are the commands of our rootkit, and you'll write the code behind each of them.
+
+This is possible because the rootkit runs inside the kernel, the central part of the operating
+system. Commands like `mkdir` and `ls` can't do their work without the kernel, so a rootkit
+there can change what they do and what they show.
+
+Real rootkits work in a similar way. In September 2024, someone uploaded a program named `cron` to
+VirusTotal, a website that checks files with dozens of antivirus programs. It had the same name as a
+standard Linux program, and none of the antivirus programs reported a problem. Researchers at
+[Elastic Security Labs](https://www.elastic.co/security-labs/declawing-pumakit) took it apart and
+found that it installed a rootkit, now known as PUMAKIT.
+
+PUMAKIT hides files from the people who use the computer, and it waits for a secret signal: when
+a program tries to delete a folder with a special name, the rootkit gives that program full
+control.
+
+## Building it, then catching it
+
+You build the rootkit before you learn to defend against it, and you have a working version early.
+By the end of Chapter 2, an ordinary user runs `mkdir rklings.e` and becomes root. This version is
+simple and easy to notice, but it works on a real kernel.
+
+The rest of the book improves it. First you make it controllable, so that you can turn it on and
+off. Later you make it leave fewer traces, and hide files, processes, and finally itself.
+
+Each version leaves traces that a defender can find. So alongside the rootkit you build a detector:
+a short script that asks the system a few yes-or-no questions, and prints one line for every answer
+that looks wrong. You also use the tools that defenders use today, such as `bpftrace`, and the files
+in which the kernel describes itself.
+
+A small mistake in the kernel can crash the whole computer, so you have to understand the part
+you're changing, and the defender needs the same knowledge to find it. We explain how the kernel
+works where you need it to decide something: which function to hook, what can go wrong, and what
+stays behind.
+
+## Who this book is for
+
+This book is for people who want to know what happens below the programs they use every day:
+
+<Cards items={[
+	{ icon: "book", title: "Students", text: "You want to see how an operating system works by changing one." },
+	{ icon: "code", title: "Developers", text: "You write programs for Linux, but have never looked inside the kernel." },
+	{ icon: "shield", title: "Security professionals", text: "You are asked to find rootkits, or to simulate attackers who use them." },
+]} />
+
+We assume that you can read C, including pointers and structs, and that you're comfortable using
+a Linux shell. We don't assume that you know anything about the kernel. If you've never
+programmed in C, we suggest that you learn the basics first, because the kernel is a difficult
+place to learn them.
+
+If the shell still feels mysterious, watch this video first:
+
+<Video id="hV3_XZXeDQo" title="How the Shell Works" author="Ryan Baker" length="21:32">
+
+What happens when you type a command, starting from nothing.
+
+</Video>
+
+## How to use this book
+
+The book is meant to be read from front to back. You'll set up a lab on the next page, and load your first piece of kernel code on the one after it. Each
+part of the book then adds something to it until it's a complete rootkit.
+
+This is what it will be able to do after each part:
+
+<Roadmap />
+
+If you'd like to practice, [Rootkitlings](https://rootkitlings.com/) is the
+companion course to this book. You build the same rootkit in small exercises, and a test checks
+each one.
+
+Most chapters contain programs to run and figures that you can operate. We recommend that you
+try both, because the kernel is easier to understand when you've seen it react.
+
+You'll also meet this character, who asks the questions that readers often have at that point:
+
+<Ask>Can I break my computer with the code in this book?</Ask>
+
+You can if you load it on your own computer, so please don't. A mistake in kernel code can
+freeze the whole machine or damage the files on its disk. All the kernel code
+in this book runs in a virtual machine that you can restore in seconds.
+
+The kernel changes with every release, and code that works on one version may not work on
+another. This book uses **Linux 7.0 on x86-64**, and the virtual machine has the right version.
+
+## Using these techniques responsibly
+
+Installing a rootkit on someone else's computer without permission is a crime in most countries.
+Only use what you learn here on systems that you own or have explicit permission to test.
+
+<Next question="Where can we safely run kernel code?" href="/getting-started/setting-up-a-lab/" page="Setting up a lab">
+
+We'll start by running a few lines of our own code in a kernel, inside a virtual machine.
+
+</Next>

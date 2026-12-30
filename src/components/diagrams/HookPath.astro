@@ -1,0 +1,62 @@
+---
+// The function names are those of the kernel, and the messages are the ones from the lab guest.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#hook-path-arrow)';
+const code = [{
+	file: 'watch.c',
+	text: 'static int on_mkdir(struct kprobe *probe, struct pt_regs *regs)\n{\n\tpr_info("watch: %s is creating a folder\\n", current->comm);\n\treturn 0;\n}',
+	run: { 2: '3' },
+}];
+---
+
+<Steps
+	slug="hook-path"
+	title="Which requests our module sees"
+	desc="mkdir and Python use the system call mkdir, so both reach the function __x64_sys_mkdir. With the module loaded, on_mkdir runs before it and writes a message. A program that uses the system call mkdirat reaches another function, so on_mkdir doesn't run."
+	height={344}
+	phone={384}
+	code={code}
+	tabs={['Without our module', 'With our module', 'With mkdirat']}
+	steps={[
+		["Two programs, one function", "`mkdir` and Python are different programs, but they make the same system call. The kernel carries it out with the same function."],
+		["Our function is on the way", "Every request passes through `on_mkdir` first. It writes the name of the program to the log, and then the kernel's function creates the folder."],
+		["This request gets past us", "The system call `mkdirat` has a function of its own. The folder is created, `on_mkdir` never runs, and there is no message in the log."],
+	]}
+>
+	<rect class="zone" x="24" y="96" width="672" height="232" /><text class="name" x="44" y="122">Kernel</text>
+	<g data-at="1 2"><rect class="node" x="64" y="16" width="176" height="48" /><text class="code name mid" x="152" y="45">mkdir</text>
+		<rect class="node" x="272" y="16" width="176" height="48" /><text class="code name mid" x="360" y="45">python3</text></g>
+	<g data-at="3"><rect class="node" x="480" y="16" width="200" height="48" /><text class="name mid" x="580" y="45">Another program</text></g>
+	<g data-at="1"><path class="wire" d="M152,64 V206" marker-end={arrow} /><path class="wire" d="M360,64 V206" marker-end={arrow} /></g>
+	<g data-at="2"><path class="wire" d="M152,64 V130" marker-end={arrow} /><path class="wire" d="M360,64 V130" marker-end={arrow} /><path class="wire" data-then d="M256,176 V206" marker-end={arrow} /></g>
+	<path class="wire" data-at="3" d="M580,64 V206" marker-end={arrow} />
+	<rect class="focal" data-at="2" x="64" y="136" width="384" height="40" /><rect class="node" data-at="3" x="64" y="136" width="384" height="40" /><text class="code name mid" data-now data-at="2 3" x="256" y="161">on_mkdir</text>
+	<rect class="node" x="64" y="212" width="384" height="40" /><text class="code mid" x="256" y="237">__x64_sys_mkdir</text>
+	<rect class="node" x="480" y="212" width="200" height="40" /><rect class="focal" data-at="3" x="480" y="212" width="200" height="40" /><text class="code mid" x="580" y="237">__x64_sys_mkdirat</text>
+	<text x="64" y="288">Kernel log</text>
+	<text data-at="1 3" x="152" y="288">no message</text>
+	<g data-at="2" data-late><text class="code" x="152" y="288">watch: mkdir is creating a folder</text><text class="code" x="152" y="310">watch: python3 is creating a folder</text></g>
+
+	<Fragment slot="phone">
+		<rect class="zone" x="4" y="108" width="352" height="268" />
+		<text class="name" x="84" y="134">Kernel</text>
+		<g data-at="1 2"><Box x={12} y={12} w={104} h={56} name="`mkdir" /><Box x={124} y={12} w={104} h={56} name="`python3" /></g>
+		<Box x={236} y={12} w={112} h={56} name="Another" sub="program" at="3" />
+		<g data-at="1"><path class="wire" d="M64,68 V232" marker-end={arrow} /><path class="wire" d="M176,68 V232" marker-end={arrow} /></g>
+		<g data-at="2"><path class="wire" d="M64,68 V152" marker-end={arrow} /><path class="wire" d="M176,68 V152" marker-end={arrow} /><path class="wire" data-then d="M120,202 V232" marker-end={arrow} /></g>
+		<path class="wire" data-at="3" d="M292,68 V232" marker-end={arrow} />
+		<rect class="focal" data-at="2" x="12" y="158" width="216" height="44" />
+		<rect class="node" data-at="3" x="12" y="158" width="216" height="44" />
+		<text class="code name mid" data-now data-at="2 3" x="120" y="185">on_mkdir</text>
+		<rect class="node" x="12" y="238" width="216" height="56" />
+		<text class="code mid" x="120" y="271">__x64_sys_mkdir</text>
+		<rect class="node" x="236" y="238" width="112" height="56" />
+		<rect class="focal" data-at="3" x="236" y="238" width="112" height="56" />
+		<text class="code mid" x="292" y="262">__x64_sys_</text>
+		<text class="code mid" x="292" y="282">mkdirat</text>
+		<text x="20" y="322">Kernel log</text>
+		<text data-at="1 3" x="104" y="322">no message</text>
+		<g data-at="2" data-late><text class="code" x="20" y="344">watch: mkdir is creating a folder</text><text class="code" x="20" y="364">watch: python3 is creating a folder</text></g>
+	</Fragment>
+</Steps>

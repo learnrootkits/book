@@ -1,0 +1,43 @@
+---
+// Commands and results as documented in ../../rootkitlings/exercises/M01-local-control/README.md.
+import Steps from '../Steps.astro';
+const arrow = 'url(#rklings-arrow)';
+const files = ['notes.txt', 'photos', 'secret'];
+---
+
+<Steps
+	slug="rklings"
+	title="What our rootkit will do"
+	desc="With our rootkit in the kernel, an ordinary user runs mkdir rklings.e and becomes root. Then mkdir rklings.h.f.secret hides the file called secret from ls, although the file is still on the disk and can be opened by name."
+	height={312}
+	phone={612}
+	tabs={['mkdir rklings.e', 'ls', 'mkdir rklings.h.f.secret', 'cat secret']}
+	steps={[
+		["Become root", "An ordinary user runs `mkdir` with a special name. The rootkit recognizes it and makes the user root, the account with full control. No folder is created."],
+		["List the files", "The folder contains three files, and `ls` prints all of them."],
+		["Hide a file", "Another special name tells the rootkit to hide the file called `secret`. It is now missing from the output of `ls`, but it's still on the disk."],
+		["Open the hidden file", "A user who knows the name of the file, and has permission, can still open it."],
+	]}
+>
+	<g class="screen"><rect class="node" x="24" y="16" width="344" height="280" /><path class="wire" d="M24,52 H368" /><text class="name" x="44" y="40">Terminal</text>
+	<g data-at="1"><text class="code name" x="44" y="86">$ id</text><text class="code" x="44" y="110">uid=1000(student)</text><text class="code name" x="44" y="148">$ mkdir rklings.e</text><text class="code name" x="44" y="186">$ id</text><rect class="focal" x="36" y="198" width="320" height="28" /><text class="code" x="44" y="217">uid=0(root)</text></g>
+	<rect class="focal" data-at="2" x="36" y="138" width="320" height="24" />
+	<g data-at="2"><text class="code name" x="44" y="86"># ls</text>{files.map((f, i) => <text class="code" x="44" y={110 + 22 * i}>{f}</text>)}</g>
+	<g data-at="3 4"><text class="code name" x="44" y="86"># mkdir rklings.h.f.secret</text><text class="code name" x="44" y="124"># ls</text>{files.slice(0, 2).map((f, i) => <text class="code" x="44" y={148 + 22 * i}>{f}</text>)}</g>
+	<g data-at="3"><rect class="gone" x="36" y="177" width="320" height="28" /><text x="44" y="196">secret is missing</text></g>
+	<g data-at="4"><text class="code name" x="44" y="208"># cat secret</text><text class="code" x="44" y="232">still here</text></g>
+	</g>
+	<path class="wire across" d="M368,88 H434" marker-end={arrow} /><path class="wire down" d="M180,292 V318" marker-end={arrow} />
+	<g class="parts"><rect class="zone" x="440" y="16" width="256" height="120" /><text class="name" x="460" y="44">Kernel</text>
+	<rect class="node" x="460" y="60" width="216" height="56" /><rect class="focal" data-at="1 3" x="460" y="60" width="216" height="56" /><text class="name mid" x="568" y="94">Our rootkit</text>
+	<path class="wire" data-at="2 3 4" d="M568,136 V170" marker-end={arrow} />
+	<rect class="zone" x="440" y="176" width="256" height="120" /><text class="name" x="460" y="204">Disk</text>
+	<rect class="focal" data-at="4" x="452" y="260" width="232" height="26" />
+	{files.map((f, i) => <text class="code" x="460" y={232 + 22 * i}>{f}</text>)}</g>
+</Steps>
+
+<style>
+	:global(.narrow) .screen { transform: translate(-16px, -4px); }
+	:global(.narrow) .parts { transform: translate(-388px, 308px); }
+	:global(.narrow) .across, :global(.wide) .down { display: none; }
+</style>

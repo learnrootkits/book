@@ -1,0 +1,45 @@
+---
+title: Meet the kernel
+description: What a program asks the kernel, where a rootkit changes the answer, and how to notice it.
+---
+
+import Next from '../../../../components/Next.astro';
+
+You've loaded a module into a kernel, and it printed a message. A rootkit is loaded in the same way, but it changes what the kernel tells other programs.
+
+At the end of this chapter, you'll know which question `ls` asks the kernel, and you'll find the function that answers it. This is the function that a rootkit changes to hide a file.
+
+On the way, you'll hide a process without any kernel code, and catch it with a tool that asks in another way.
+
+1. [What is a rootkit?](/foundations/meet-the-kernel/what-is-a-rootkit/) What does a real one do, and how was it found?
+2. [What is a kernel?](/foundations/meet-the-kernel/what-is-a-kernel/) Why does a computer need one, and when does it run?
+3. [Memory and the processor](/foundations/meet-the-kernel/memory-and-processor/) What does the processor run, and where are the arguments of a function?
+4. [Processes](/foundations/meet-the-kernel/processes/) How does `ps` find them, and how can one be missing?
+5. [Catching a hidden process](/foundations/meet-the-kernel/catching-a-hidden-process/) How do you find a process that `ps` won't show?
+6. [Separate memory](/foundations/meet-the-kernel/separate-memory/) What stops a process from changing another one?
+7. [Protection rings](/foundations/meet-the-kernel/protection-rings/) Why isn't root enough to change the kernel?
+8. [System calls](/foundations/meet-the-kernel/system-calls/) How does a program ask the kernel for something?
+9. [Following a program](/foundations/meet-the-kernel/following-a-program/) Which question does `ls` ask?
+10. [Inside the kernel](/foundations/meet-the-kernel/inside-the-kernel/) Which function answers it?
+
+Everything runs in the virtual machine. The examples are ordinary programs, so they can't break its kernel.
+
+Create a folder for them in your lab folder:
+
+```console
+$ mkdir code/programs
+```
+
+As before, write the files on your own computer, in `code/programs`.
+
+Start the virtual machine if it isn't running, and go to the same folder. Do this again after each restart:
+
+```console
+# cd /root/code/programs
+```
+
+<Next question="What does a real rootkit do?" href="/foundations/meet-the-kernel/what-is-a-rootkit/" page="1.1 What is a rootkit?">
+
+Before we look at the kernel, let's see what we're building, and what we're looking for.
+
+</Next>

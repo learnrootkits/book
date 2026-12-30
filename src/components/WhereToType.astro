@@ -1,0 +1,35 @@
+---
+// The two terminals of the lab, drawn with the same frames as every listing in the book.
+import { Code } from '@astrojs/starlight/components';
+const places = [
+	{ prompt: '$', command: 'sh start.sh', name: 'On your computer', text: 'A normal terminal. You write your code on this side, and start the virtual machine.' },
+	{ prompt: '#', command: 'make', name: 'In the virtual machine', text: 'The terminal where it runs. You build your modules here and load them, as root.' },
+];
+---
+
+<div class="where">
+	{places.map((p) => (
+		<section>
+			<Code code={`${p.prompt} ${p.command}`} lang="console" />
+			<div class="not-content">
+				<strong><code class:list={{ root: p.prompt === '#' }}>{p.prompt}</code>{p.name}</strong>
+				<p>{p.text}</p>
+			</div>
+		</section>
+	))}
+</div>
+
+<style>
+	.where { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin: 1.75rem 0; }
+	section { min-width: 0; margin: 0; border: 1px solid var(--line); overflow: hidden; }
+	section > div { margin: 0; padding: 1rem 1.25rem 1.25rem; }
+	section :global(.expressive-code) { margin: 0; }
+	/* The card has a border, so the frame only keeps the lines below its title and below the code. */
+	section :global(.expressive-code .header), section :global(.expressive-code .header::before) { border-width: 0 0 1px !important; }
+	section :global(.expressive-code pre) { border-width: 0 0 1px !important; }
+	strong { display: flex; align-items: center; gap: 0.75rem; font-size: 1.0625rem; font-weight: 600; line-height: 1.4; color: var(--sl-color-white); }
+	code { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; border: 2px solid; font: 600 1rem var(--sl-font-mono); color: var(--sl-color-gray-2); }
+	code.root { border-color: var(--red); background: var(--red); color: #fff; }
+	p { margin: 0.6rem 0 0; line-height: 1.65; color: var(--sl-color-gray-2); }
+	@media (max-width: 40rem) { .where { grid-template-columns: 1fr; } }
+</style>

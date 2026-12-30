@@ -1,0 +1,32 @@
+---
+// The road through the book, for the introduction.
+import { parts } from './parts';
+---
+
+<ol class="road not-content">
+	{parts.map((p) => (
+		<li class={p.chapters ? 'open' : undefined}>
+			<div class="head"><strong>{p.name}</strong>{!p.chapters && <span>Being written</span>}</div>
+			<p>{p.gains}</p>
+			{p.chapters && <ul>{p.chapters.map((c) => <li><a href={c.href}>{c.label}</a><p>{c.text}</p></li>)}</ul>}
+		</li>
+	))}
+</ol>
+
+<style>
+	.road { list-style: none; margin: 2rem 0; padding: 0; line-height: 1.6; }
+	.road > li { position: relative; margin: 0; padding: 0 0 1.5rem 2rem; }
+	.road > li::before { content: ''; position: absolute; left: 0; top: 0.4rem; width: 0.9rem; height: 0.9rem; border: 1px solid var(--line); background: var(--sl-color-bg); }
+	.road > li.open::before { background: var(--red); }
+	.road > li:not(:last-child)::after { content: ''; position: absolute; left: calc(0.45rem - 1px); top: 1.55rem; bottom: -0.15rem; width: 2px; background: var(--sl-color-gray-5); }
+	.road > li:last-child { padding-bottom: 0; }
+	.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; }
+	strong { font-size: 1.125rem; font-weight: 600; color: var(--sl-color-white); }
+	span { font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+	p { margin: 0; color: var(--sl-color-gray-2); }
+	ul { list-style: none; margin: 0.75rem 0 0; padding: 0; border: 1px solid var(--line); }
+	ul li { padding: 0.75rem 1rem; }
+	ul li + li { border-top: 1px solid var(--line); }
+	ul p { font-size: var(--sl-text-sm); }
+	a { font-weight: 600; color: var(--sl-color-text-accent); }
+</style>

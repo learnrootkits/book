@@ -1,0 +1,89 @@
+---
+title: When loading fails
+description: Make a module fail on purpose, and see why some rootkits do the same.
+---
+
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+A module can't always start. For example, it may need memory when there isn't enough left. It then has to tell the kernel that it failed.
+
+<Opener of="when-loading-fails" />
+
+We'll make our module fail on purpose, and find out which of its two functions the kernel still calls.
+
+## Returning an error
+
+The init function reports a failure with its return value. Zero means that everything went well, and a negative number is
+an error.
+
+Change `hello_init` so that it returns the error for running out of memory:
+
+```c title="hello.c" del={2} ins={3}
+	pr_info("hello: loaded\n");
+	return 0;
+	return -ENOMEM;
+```
+
+Build the module again, load it, and look for it in the list:
+
+```console
+# cd /root/code/hello
+# make
+# insmod ./hello.ko
+insmod: ERROR: could not insert module ./hello.ko: Cannot allocate memory
+# lsmod | grep hello
+```
+
+`insmod` turned our number into a message. The module isn't in the list, because the kernel didn't keep it.
+
+## Which functions ran?
+
+Both of our functions write a message, so the log can tell us:
+
+```console
+# dmesg | tail -n 1
+[   23.956811] hello: loaded
+```
+
+The init function ran, because it wrote its message before it returned the error. But there is no `hello: unloaded`
+after it, so the kernel never called the exit function.
+
+If you look further up in the log, you'll find `hello: loaded` twice. After this error, `insmod` tries once more with a different system call, so the init function runs two times. With another error, such as `-EINVAL`, it only runs once.
+
+## Cleaning up after an error
+
+Our module has nothing to clean up. A larger one may ask the kernel for memory in its init function, and give it
+back in its exit function.
+
+If the init function fails halfway, the exit function won't run. Nobody else gives the memory back, so the init
+function has to do it before it returns the error. Every module in this book will follow this rule.
+
+## Why a rootkit might fail on purpose
+
+A module that failed isn't in the list, so `lsmod` can't show it. But its init function did run, in ring 0.
+
+Some rootkits use this. Their init function copies their code to another place in the kernel's memory, hooks a few functions, and then returns an error. The kernel removes the module, but the copy stays.
+
+The kernel still noticed that something was there:
+
+```console
+# cat /proc/sys/kernel/tainted
+12288
+```
+
+This number was 0 when the virtual machine started. We'll find out what it means in [Catching it](/foundations/first-kernel-module/what-it-leaves-behind/).
+
+Change the line back to `return 0;` and run `make` again before you continue.
+
+## Further reading
+
+- Kaiwan N. Billimoria, *Linux Kernel Programming*, 2nd edition, chapter 4, explains the return values
+  of the init function.
+- Michael Hale Ligh et al., *The Art of Memory Forensics*, chapter 26, describes rootkits that stay in memory after their module has gone.
+
+<Next question="What if the code itself is wrong?" href="/foundations/first-kernel-module/reading-a-crash-report/" page="2.4 Reading a crash report">
+
+Our module noticed the problem and reported it. The kernel could then remove it cleanly.
+
+</Next>

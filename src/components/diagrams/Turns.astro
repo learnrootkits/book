@@ -1,0 +1,45 @@
+---
+// One core over time, from loop.c. The widths aren't to scale: a real turn is much longer than the kernel's part.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#turns-arrow)';
+// Who has the core: name, start, and width, in 720 units
+const turns: [string, number, number][] = [['`loop', 24, 128], ['Kernel', 152, 88], ['`ps', 240, 128], ['Kernel', 368, 88], ['`loop', 456, 128], ['Kernel', 584, 88]];
+---
+
+<Steps
+	slug="turns"
+	title="Who has the core"
+	desc="Without a timer, loop keeps the only core forever, and ps never runs. With a timer, an interrupt ends each turn. The processor enters the kernel, which gives the core to ps, and later back to loop."
+	height={176}
+	phone={412}
+	tabs={['Without a timer', 'With a timer']}
+	steps={[
+		["loop keeps the core", "The kernel gave the core to `loop`. `loop` never asks for anything, so nothing makes the kernel take the core back, and `ps` can't start."],
+		["The kernel gets it back", "Each interrupt brings the processor into the kernel, which chooses who is next. When it's the turn of `loop` again, it continues where it was interrupted."],
+	]}
+>
+	<text x="24" y="28">The only core, over time</text>
+	<g data-at="1">
+		<Box x={24} y={44} w={648} h={56} name="`loop" />
+		<text x="24" y="150">Waiting forever:</text><text class="code" x="144" y="150">ps</text>
+	</g>
+	<g data-at="2">
+		{turns.map(([name, x, w]) => <Box x={x} y={44} w={w} h={56} name={name} kind={name === 'Kernel' ? 'data' : 'node'} />)}
+		{turns.filter(([name]) => name === 'Kernel').map(([, x]) => <g><path class="wire" d={`M${x},142 V106`} marker-end={arrow} /><text class="mid" x={x} y="162">timer</text></g>)}
+	</g>
+	<path class="wire" d="M672,72 H708" marker-end={arrow} />
+
+	<Fragment slot="phone">
+		<text x="12" y="24">The only core, over time</text>
+		<g data-at="1">
+			<Box x={12} y={40} w={200} h={324} name="`loop" />
+			<text x="232" y="196">Waiting forever:</text><text class="code" x="232" y="220">ps</text>
+		</g>
+		<g data-at="2">
+			{turns.map(([name], i) => <Box x={12} y={40 + 54 * i} w={200} h={54} name={name} kind={name === 'Kernel' ? 'data' : 'node'} />)}
+			{[1, 3, 5].map((i) => <g><path class="wire" d={`M262,${40 + 54 * i} H218`} marker-end={arrow} /><text x="270" y={45 + 54 * i}>timer</text></g>)}
+		</g>
+		<path class="wire" d="M112,364 V400" marker-end={arrow} />
+	</Fragment>
+</Steps>

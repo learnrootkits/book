@@ -1,0 +1,256 @@
+/* The Rootkit Book. Same fonts and colours as learnrootkits.com. */
+@font-face { font-family: Figtree; src: url(/fonts/figtree.woff2) format('woff2'); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: 'Source Code Pro'; src: url(/fonts/source-code-pro.woff2) format('woff2'); font-weight: 400 600; font-display: swap; }
+
+/* White, black and one red, as on learnrootkits.com (DESIGN.md). Starlight has seven greys: here, the ones for text and
+   lines are ink, the ones for quiet text are the secondary colour, and the ones for panels are the page itself. */
+:root {
+	--sl-font: Figtree, system-ui, sans-serif;
+	--sl-font-mono: 'Source Code Pro', ui-monospace, monospace;
+
+	--sl-color-white: #f2f0ee;
+	--sl-color-gray-1: var(--sl-color-white);
+	--sl-color-gray-2: var(--sl-color-white);
+	--sl-color-gray-3: #b3b1b3;
+	--sl-color-gray-4: var(--sl-color-gray-3);
+	--sl-color-gray-5: var(--line);
+	--sl-color-gray-6: var(--sl-color-black);
+	--sl-color-gray-7: var(--sl-color-black);
+	--sl-color-black: #15161a;
+	--sl-color-bg-nav: var(--sl-color-black);
+	--sl-color-bg-sidebar: var(--sl-color-black);
+	--sl-color-hairline-light: var(--sl-color-white);
+	--sl-color-hairline: var(--sl-color-white);
+	--sl-color-hairline-shade: var(--sl-color-white);
+	--sl-shadow-sm: none;
+	--sl-shadow-md: none;
+	--sl-shadow-lg: none;
+	--sl-menu-button-size: 2.5rem;
+
+	/* The accent is for small text and links. --red is for fills, with white text on it. */
+	--sl-color-accent-low: var(--sl-color-black);
+	--sl-color-accent: #f2736a;
+	--sl-color-accent-high: var(--sl-color-accent);
+	--red: #d2423a;
+	/* Ink is for text and boxes that matter. --line is for the frames and rows around text, --panel for what holds other things. */
+	--line: #77767b;
+	--panel: #1f2026;
+
+	/* program names, only in terminal listings */
+	--t-prog: #82aaff;
+}
+
+:root[data-theme='light'] {
+	--sl-color-white: #1b1d22;
+	--sl-color-gray-3: #5a5b62;
+	--sl-color-black: #fff;
+	--sl-color-accent: #c8372f;
+	--red: #c8372f;
+	--line: #8b8c93;
+	--panel: #f4f4f5;
+	--t-prog: #3b61b0;
+}
+
+*, ::before, ::after { border-radius: 0; }
+::selection { background: var(--red); color: #fff; }
+:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+
+/* The header. On phones it has the same links as icons, so the menu doesn't repeat them. */
+.site-title { gap: 0.9rem; height: 2.5rem; color: var(--sl-color-white); font-weight: 800; letter-spacing: -0.02em; }
+.site-title img { height: 1.75rem; }
+.social-icons::after { display: none; }
+.sl-menu-button { align-items: center; justify-content: center; background: none !important; color: var(--sl-color-white) !important; }
+.sl-menu-button svg { width: 1.5rem; height: 1.5rem; }
+.mobile-preferences { display: none; }
+@media (max-width: 49.99rem) {
+	:root { --sl-nav-gap: 0rem; }
+	header .right-group { display: flex; gap: 0; }
+	header .title-wrapper { margin-inline-end: auto; }
+	.sidebar-content a, .sidebar-content summary { padding-block: 0.6rem; }
+	mobile-starlight-toc .isMobile a { padding-block: 0.7rem; }
+	starlight-file-tree summary { padding-block: 0.6rem; }
+}
+@media (max-width: 22.5rem) { :root { --sl-nav-pad-x: 0.5rem; } .sl-markdown-content td code { white-space: normal !important; } }
+mobile-starlight-toc .dropdown { border-bottom: 1px solid var(--sl-color-gray-5); }
+@media (max-width: 40rem) { header .site-title { width: 2.5rem; } header .site-title span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+
+:is(h1, h2) { font-weight: 800; letter-spacing: -0.02em; }
+h1 { letter-spacing: -0.04em; }
+
+/* The current page, in the sidebar and in the list of headings */
+.sidebar-content a[aria-current='page'], .sidebar-content a[aria-current='page']:is(:hover, :focus) { background: none; box-shadow: inset 3px 0 var(--red); font-weight: 700; color: var(--sl-color-accent); }
+.sidebar-content ul ul li { border: 0; }
+.right-sidebar-panel a[aria-current='true'] { font-weight: 700; }
+:is(.sidebar-content, .right-sidebar-panel) a:hover { color: var(--sl-color-accent); }
+
+/* a touch more air in the reading column, closer to a printed book */
+.sl-markdown-content {
+	line-height: 1.7;
+}
+
+/* Asides: the icon and the title say what kind it is. */
+.starlight-aside { --sl-color-asides-text-accent: var(--sl-color-white); padding: 1rem 1.25rem 1.05rem; border: 1px solid var(--line); box-shadow: inset 3px 0 var(--red); background: var(--panel); }
+.starlight-aside__title { display: block; margin-bottom: 0.4rem; }
+.starlight-aside__icon { display: inline-block; margin-inline-end: 0.5rem; vertical-align: -0.2em; color: var(--red); }
+
+/* Previous and next page */
+.pagination-links a { border: 1px solid var(--line); }
+.pagination-links a:hover, .pagination-links a:hover .link-title { border-color: var(--red); color: var(--sl-color-accent); }
+
+/* Code inside a sentence is bold, with no frame, because a page has dozens. Also in the captions, cards and lists of our components */
+.sl-markdown-content :is(code:not(:where(.not-content *, pre *)), .not-content :is(p, dd) code) {
+	margin: 0;
+	padding: 0;
+	background: none;
+	font-family: var(--sl-font-mono);
+	font-size: 0.92em;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+/* src/middleware.ts marks the short ones, which stay on one line */
+code[data-short] { white-space: nowrap; }
+
+/* calmer book scale: headings lead the text without shouting */
+.sl-markdown-content :is(h2, .level-h2) { font-size: 1.6rem; }
+.sl-markdown-content * + .sl-heading-wrapper.level-h2 { margin-top: 2.75rem; }
+.sl-markdown-content :is(h3, .level-h3) { font-size: 1.25rem; }
+/* tables: one box with a title row, like the listings and the cards */
+.sl-markdown-content table:not(:where(.not-content *)) { display: table; width: 100%; margin-block: 1.75rem; border: 1px solid var(--line); border-collapse: separate; border-spacing: 0; }
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) { padding: 0.8rem 1.25rem; line-height: 1.6; }
+.sl-markdown-content th:not(:where(.not-content *)) { padding-block: 0.65rem; background: var(--panel); font-size: var(--sl-text-sm); }
+.sl-markdown-content td:first-child:not(:where(.not-content *)) { font-weight: 600; }
+.sl-markdown-content td:first-child code:not(:where(.not-content *)) { font-weight: 400; }
+@media (min-width: 40rem) { .sl-markdown-content td:first-child code { white-space: nowrap; } }
+.sl-markdown-content tr:last-child > td:not(:where(.not-content *)) { border-bottom: 0; }
+/* From 50rem the sidebar is open, and leaves as little room as a phone. */
+@media (max-width: 40rem), (min-width: 50rem) and (max-width: 58rem) {
+	.sl-markdown-content table.wide:not(:where(.not-content *)) { display: block; }
+	.sl-markdown-content :is(th, td):not(:where(.not-content *)) { padding-inline: 0.875rem; }
+	/* src/middleware.ts names the cells of these tables */
+	.sl-markdown-content table.wide :is(tbody, tr, td):not(:where(.not-content *)) { display: block; margin: 0; }
+	.sl-markdown-content table.wide thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+	.sl-markdown-content table.wide td:not(:where(.not-content *)) { padding: 0 1rem 0.75rem; border: 0; }
+	.sl-markdown-content table.wide td:first-child:not(:where(.not-content *)) { margin-bottom: 0.75rem; padding-block: 0.65rem; border-block: 1px solid var(--line); }
+	.sl-markdown-content table.wide tr:first-child > td:first-child { border-top: 0; }
+	.sl-markdown-content table.wide td:first-child code:not(:where(.not-content *)) { padding: 0; border: 0; font-weight: 600; }
+	.sl-markdown-content table.wide td:not(:first-child)::before { content: attr(data-label); display: block; font-size: var(--sl-text-sm); font-weight: 600; color: var(--sl-color-gray-3); }
+}
+
+/* Diagrams: used by Steps.astro */
+.dg { margin: 2rem 0; container-type: inline-size; }
+.dg svg { display: block; width: 100%; height: auto; }
+/* Every drawing has a second version for a phone. */
+.dg .narrow { max-width: 25rem; margin-inline: auto; }
+@container (width < 34rem) { .dg .wide { display: none; } }
+@container (width >= 34rem) { .dg .narrow { display: none; } }
+.dg figcaption { margin-top: 0.75rem; font-size: 0.875rem; line-height: 1.6; color: var(--sl-color-gray-3); }
+
+.dg text { font-family: var(--sl-font); font-size: 15px; fill: var(--sl-color-white); }
+.dg .name { font-size: 17px; font-weight: 600; }
+.dg .code { font-family: var(--sl-font-mono); }
+.dg .out { font-size: 22px; font-weight: 600; }
+.dg .mid { text-anchor: middle; }
+.dg .end { text-anchor: end; }
+
+/* Three levels: grey holds things, white boxes are the things, and a thick red outline is the rootkit's part, or the part
+   that a step is about: .focal. The value that a drawing is about is a grey box: .data. No text is on red. */
+.dg .zone { fill: var(--panel); stroke: var(--line); }
+.dg .node { fill: var(--sl-color-bg); stroke: var(--sl-color-white); stroke-width: 1.5; }
+.dg .data { fill: var(--panel); stroke: var(--sl-color-white); stroke-width: 1.5; }
+.dg .gone { fill: none; stroke: var(--sl-color-white); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.dg .focal { fill: var(--sl-color-bg); stroke: var(--sl-color-accent); stroke-width: 3.5; }
+.dg .ring { fill: none; stroke: var(--red); stroke-width: 4; }
+/* Steps.astro adds .on-red to the text in a red box. The boxes of Opener.astro don't need the script. */
+.dg [data-box] > .focal ~ .name, .dg .name.on-red { fill: var(--sl-color-accent); font-weight: 700; }
+.dg .wire { fill: none; stroke: var(--sl-color-white); stroke-width: 1.5; }
+.dg marker path { fill: context-stroke; }
+
+/* Slider with step buttons: shared by Steps.astro and SyscallWalk.astro */
+.ctl { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem; border-top: 1px solid var(--line); }
+.ctl input { flex: 1; min-width: 0; height: 2.5rem; accent-color: var(--sl-color-accent); cursor: pointer; }
+.ctl button { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 0; background: var(--sl-color-white); color: var(--sl-color-black); cursor: pointer; }
+.ctl button:not(:disabled):hover { background: var(--red); color: #fff; }
+.ctl button:disabled { background: none; box-shadow: inset 0 0 0 1px; color: var(--sl-color-gray-3); cursor: default; }
+.ctl button svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dg .ctl svg { width: 1.25rem; height: 1.25rem; }
+
+/* Heading links: a quiet # instead of the link icon, the same size as the heading */
+.sl-markdown-content .sl-heading-wrapper { --sl-anchor-icon-size: 0.6em; --sl-anchor-icon-gap: 0.35em; }
+.sl-markdown-content .sl-anchor-icon > svg { display: none; }
+.sl-markdown-content .sl-anchor-icon::before { content: '#'; font-weight: 400; }
+.sl-markdown-content .sl-anchor-link { color: var(--sl-color-gray-3); text-decoration: none; }
+.sl-markdown-content .sl-anchor-link:is(:hover, :focus-visible) { color: var(--sl-color-accent); }
+.sl-markdown-content .sl-anchor-link[data-copied] { opacity: 1; color: var(--sl-color-accent); }
+.sl-markdown-content .sl-anchor-link[data-copied] .sl-anchor-icon::after { content: 'Link copied'; margin-left: 0.5em; font-size: var(--sl-text-xs); font-weight: 400; white-space: nowrap; }
+
+/* Figures the reader steps through */
+.fig { display: block; border: 1px solid var(--line); overflow: hidden; }
+.fig .draw { padding: 1.25rem; }
+@container (width < 34rem) { .fig .draw { padding: 0.75rem 0.5rem; } }
+.fig [data-at] { transition: opacity 0.25s 0.1s; }
+/* What leaves is gone before anything new appears in the same place. */
+.fig [data-at].off { transition: opacity 0.1s; }
+.fig .off, .fig:not(.ready) [data-at]:not([data-at^='1']) { opacity: 0; }
+.fig rect.cell { fill: var(--sl-color-bg); stroke: var(--sl-color-white); }
+.fig .no { fill: none; stroke: var(--sl-color-white); stroke-width: 3; stroke-linecap: round; }
+.fig :is(.name, .no) { transform-box: fill-box; transform-origin: center; }
+.fig .wire.drawing { marker-end: none; stroke: var(--red); stroke-width: 2; }
+.fig .carry { pointer-events: none; }
+.fig .carry :is(rect, circle) { fill: var(--red); }
+.dg .carry text { font: 600 15px var(--sl-font-mono); text-anchor: middle; fill: #fff; }
+
+/* The listing above a figure, with a red box around the line that runs */
+.fig .srcs { display: grid; border-bottom: 1px solid var(--line); }
+.fig .src { grid-area: 1 / 1; min-width: 0; padding: 0.75rem 0 1rem; overflow-x: auto; }
+.fig .file { position: sticky; left: 0; display: block; padding: 0 1.25rem 0.5rem; font-size: var(--sl-text-xs); color: var(--sl-color-gray-3); }
+.fig .lines { position: relative; width: max-content; min-width: 100%; }
+.fig .lines pre { margin: 0; padding: 0; background: none !important; font: 0.875rem/1.75 var(--sl-font-mono); tab-size: 2; }
+.fig .lines code { display: block; font: inherit; }
+.fig .line { display: inline-block; min-width: 100%; min-height: 1.75em; padding: 0 1.25rem; vertical-align: top; }
+/* Darker than the theme, so that every colour is easy to read on white */
+.fig .line span { color: color-mix(in srgb, var(--shiki-light) 80%, #000); }
+[data-theme='dark'] .fig .line span { color: var(--shiki-dark); }
+.fig .bar { position: absolute; inset: 0 0 auto; height: 1.5rem; border: 2px solid var(--red); opacity: 0; transition: transform 0.4s cubic-bezier(0.45, 0, 0.2, 1), height 0.4s, opacity 0.3s; }
+.fig .running .bar { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .fig :is([data-at], [data-at].off, .line, .bar) { transition: none; } }
+
+.ctl .play .halt, .playing .ctl .go { display: none; }
+.playing .ctl .halt { display: inline; }
+.ctl .play .go { fill: currentColor; stroke-width: 1.5; }
+.ctl .play { background: var(--red); color: #fff; }
+.ctl .play:not(:disabled):hover { background: var(--sl-color-white); color: var(--sl-color-black); }
+
+/* The question card already links to the next page, so the page only needs a quiet way back. */
+main:has(.next a) .pagination-links a[rel='next'] { display: none; }
+main:has(.next) .pagination-links a[rel='prev'] { flex-basis: auto; width: fit-content; padding: 0.25rem 0; border: 0; font-size: var(--sl-text-sm); }
+main:has(.next) .pagination-links a[rel='prev'] .link-title { font-size: var(--sl-text-base); }
+
+/* Starlight's code themes set these colours themselves, so ec.config.mjs can't change them. */
+.expressive-code { --ec-tm-markBg: transparent !important; --ec-tm-markBrdCol: var(--red) !important; --ec-frm-trmTtbDotsFg: var(--sl-color-white) !important; --ec-frm-trmTtbDotsOpa: 1 !important; }
+
+/* Tabs and buttons, and the figures that the reader operates instead of stepping through */
+.lab { font-size: var(--sl-text-base); }
+.fig .bar-top { display: flex; flex-wrap: wrap; padding-inline: 0.5rem; border-bottom: 1px solid var(--line); }
+.fig .tab { min-width: 2.75rem; min-height: 2.75rem; padding: 0.4rem 0.75rem; border: 0; border-block: 4px solid transparent; background: none; color: inherit; font-size: var(--sl-text-sm); line-height: 1.5; cursor: pointer; }
+.fig .tab:hover { color: var(--sl-color-accent); }
+.fig .tab[aria-pressed='true'] { border-bottom-color: var(--red); font-weight: 700; }
+.fig .tab:focus-visible { outline-offset: -3px; }
+.lab .note { min-height: 5.25rem; padding: 1rem 1.25rem; border-top: 1px solid var(--sl-color-gray-5); }
+.lab .note p { margin: 0; line-height: 1.7; }
+@media (prefers-reduced-motion: reduce) { .lab * { transition: none !important; } }
+
+/* Links to other pages of the book, and the card that src/scripts/preview.ts shows for them */
+.sl-markdown-content a[data-page]:not(.next a, .road a, .toc a, .lost a) { text-decoration: underline 1px color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 0.2em; transition: text-decoration-color 0.15s; }
+.sl-markdown-content a[data-page]:not(.next a, .road a, .toc a, .lost a):is(:hover, :focus-visible) { text-decoration-color: currentColor; }
+.page-card { position: fixed; z-index: 20; width: max-content; max-width: min(21rem, calc(100vw - 2rem)); padding: 0.875rem 1rem; border: 2px solid var(--sl-color-white); background: var(--sl-color-bg); font-size: var(--sl-text-sm); line-height: 1.55; opacity: 0; visibility: hidden; transform: translateY(0.25rem); transition: opacity 0.15s, transform 0.15s, visibility 0.15s; }
+.page-card.open { opacity: 1; visibility: visible; transform: none; }
+.page-card strong { display: block; margin-bottom: 0.2rem; font-size: var(--sl-text-base); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .page-card { transition: none; } }
+/* Words that have a page in the glossary */
+.sl-markdown-content a.term { color: inherit; text-decoration: underline dotted 1.5px var(--sl-color-accent) !important; }
+.sl-markdown-content a.term:is(:hover, :focus-visible) { color: var(--sl-color-text-accent); }
+
+/* The first page is one screen: nothing below its own footer */
+[data-has-hero] :is(.sl-markdown-content:not(:has(*)), .main-pane footer.sl-flex) { display: none; }
+[data-has-hero] main { padding-bottom: 0; }
+[data-has-hero] main > .content-panel { padding-block: clamp(0.5rem, 2vh, 1.5rem) 0.75rem; }

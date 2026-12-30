@@ -1,0 +1,17 @@
+---
+// The picture at the start of a page: the subject in one look, before the text and the code.
+// The drawings are in openers.ts, under the name of the page.
+import Steps from './Steps.astro';
+import OpenerDrawing from './OpenerDrawing.astro';
+import { openers, stacked } from './openers';
+interface Props { of: string }
+const { of } = Astro.props;
+const o = openers[of];
+if (!o) throw new Error(`No opener named ${of}`);
+const phone = o.phone ?? stacked(o);
+---
+
+<Steps slug={`open-${of}`} title={o.title} desc={o.desc} height={o.height} phone={phone.height}>
+	<OpenerDrawing of={of} drawing={o} />
+	<OpenerDrawing slot="phone" of={of} drawing={phone} />
+</Steps>

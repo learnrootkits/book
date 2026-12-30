@@ -1,0 +1,155 @@
+---
+title: Memory and the processor
+description: Read the instructions a line of C becomes, change one by hand, and watch the program obey.
+---
+
+import Call from '../../../../components/Call.astro';
+import Next from '../../../../components/Next.astro';
+import RunProgram from '../../../../components/diagrams/RunProgram.astro';
+
+A program is a list of *instructions*. Each one is a very small task, such as adding two numbers or
+copying a number to another place.
+
+Two parts of the computer work together to run it. *Memory* holds the instructions and the data that
+they use, and the *processor* executes the instructions one after another.
+
+This program is named `add`, and it adds 1 to a number:
+
+<RunProgram />
+
+Every program works like this, and so does the kernel. A [hook](/glossary/hooking/) reads its data from registers and changes instructions, so we'll look at both on `add`, and change one of its instructions ourselves.
+
+## Reading the instructions
+
+You write C, and the compiler translates it into instructions. This is the program from the figure:
+
+```c title="add.c" {7}
+#include <stdio.h>
+
+int number = 1;
+
+int main(void)
+{
+	number = number + 1;
+	printf("The number at address %p is %d\n", (void *)&number, number);
+	return 0;
+}
+```
+
+Build it, and run it:
+
+```console
+# gcc -o add add.c
+# ./add
+The number at address 0x5c7e80403010 is 2
+```
+
+The address is much larger than 5, but the program uses it in the same way. It's written in *hexadecimal*, which counts with sixteen digits: 0 to 9, and then `a` to `f`. The `0x` at the start only tells you that.
+
+`objdump` shows the instructions in a program:
+
+<Call
+	kind="Command"
+	name="objdump"
+	does="Translates the machine code of a program back into readable instructions, which is called disassembling."
+	code={'objdump `--no-show-raw-insn` --disassemble=`main` `add`'}
+	args={[
+		{ name: 'option', opt: true, text: 'Leaves out the raw bytes of each instruction, which we don\'t need.' },
+		{ name: 'symbol', text: 'The function to show. Without a name, we would get the whole program.' },
+		{ name: 'program', text: 'The file to read.' },
+	]}
+/>
+
+This is the output, without the first and the last lines:
+
+```console
+# objdump --no-show-raw-insn --disassemble=main add
+    1151:	mov    0x2eb9(%rip),%eax        # 4010 <number>
+    1157:	add    $0x1,%eax
+    115a:	mov    %eax,0x2eb0(%rip)        # 4010 <number>
+    1160:	mov    0x2eaa(%rip),%eax        # 4010 <number>
+    1166:	lea    0x2ea3(%rip),%rsi        # 4010 <number>
+    116d:	lea    0xe94(%rip),%rcx        # 2008 <_IO_stdin_used+0x8>
+    1174:	mov    %eax,%edx
+    1176:	mov    %rcx,%rdi
+    1179:	mov    $0x0,%eax
+    117e:	call   1050 <printf@plt>
+```
+
+The first three lines are load, add, and store. `mov` copies a value from left to right, and names that start with `%` are registers.
+
+`objdump` shows 4010 because the file only says how far `number` is from the start of the program. The kernel chooses where the program starts, so the running program printed a larger address. Only the last three digits, 010, are the same.
+
+## Changing an instruction
+
+The processor obeys whatever the instructions say, so if we change one, the program does something else. We'll change the line that adds.
+
+Each instruction is a few bytes in the file, and `objdump` can show them. Drop `--no-show-raw-insn`, and look at the `add` line:
+
+```console
+# objdump --disassemble=main add | grep 'add '
+    1157:	83 c0 01             	add    $0x1,%eax
+```
+
+The three bytes are the instruction. The last one, `01`, is the number that it adds. It sits at offset `0x1159` in the file, one byte after the `1157` where the instruction starts.
+
+`dd` can overwrite that one byte:
+
+<Call
+	kind="Command"
+	name="dd"
+	does="Copies bytes between files. Here it overwrites a single byte inside our program."
+	code={'printf \'\\x29\' | dd `of=add` `bs=1` `seek=$((0x1159))` `conv=notrunc`'}
+	args={[
+		{ name: 'output file', text: 'The file to write into.' },
+		{ name: 'block size', text: 'How many bytes to copy at a time. We write one.' },
+		{ name: 'seek', text: 'Skip this many bytes first, so we land on the `01`. The shell turns `$((0x1159))` into a number.' },
+		{ name: 'option', text: '`notrunc` keeps the rest of the file, instead of cutting it off after our byte.' },
+	]}
+/>
+
+Change the byte to `0x29`, which is 41, and run the program again:
+
+```console
+# printf '\x29' | dd of=add bs=1 seek=$((0x1159)) conv=notrunc
+1+0 records in
+1+0 records out
+1 byte copied, 0.000330892 s, 1.0 kB/s
+# ./add
+The number at address 0x6491f2edf010 is 42
+```
+
+We didn't touch `add.c` or build it again. The source still says `+ 1`, but the instruction that runs now adds 41:
+
+```console
+# objdump --disassemble=main add | grep 'add '
+    1157:	83 c0 29             	add    $0x29,%eax
+```
+
+A hook does this to the kernel's own instructions, while the kernel runs. The kernel protects its code against exactly that, as [Separate memory](/foundations/meet-the-kernel/separate-memory/) shows, and our first hook will use a tool of the kernel's own to get past it.
+
+## Where the arguments are
+
+The last lines of the output prepare the call to `printf`. A function finds its arguments in registers, which the compiler loads just before the call: `lea` puts an address into one, and `mov` copies a value.
+
+The first three arguments always go in the same registers, in order:
+
+| Argument | Register | In our call |
+| -------- | -------- | ----------- |
+| First    | `%rdi`   | The text to print |
+| Second   | `%rsi`   | The address of `number` |
+| Third    | `%rdx`   | The value of `number` (`%edx` is the lower half of `%rdx`) |
+
+Kernel functions use the same registers, so a hook that runs the moment a function starts can read its arguments straight from them, before the function has touched them. That is how a hook sees what a program asked for.
+
+The functions that answer system calls, such as the one behind `mkdir`, are the exception. Their arguments sit one pointer further away, so the hook takes an extra step to reach them. The glossary page on [kprobes](/glossary/kprobe/) explains why, and [Giving yourself root](/foundations/first-kernel-module/giving-yourself-root/) reads a folder's name that way.
+
+## Further reading
+
+- [Putting the "You" in CPU](https://cpu.land/), chapter 1, explains how the processor reads and executes instructions.
+
+<Next question="How does the kernel keep track of running programs?" href="/foundations/meet-the-kernel/processes/" page="1.4 Processes">
+
+`add` was only one of the programs in memory. Many others run at the same time, and an attacker's program would be one of them.
+
+</Next>

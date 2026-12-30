@@ -1,0 +1,11 @@
+---
+interface Props { min: number; max: number; label: string }
+const { min, max, label } = Astro.props;
+---
+
+<div class="ctl">
+	<button type="button" aria-label="Step back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg></button>
+	<button type="button" class="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M8 5.5v13l10.5-6.5z" /><path class="halt" d="M8.5 6v12M15.5 6v12" /></svg></button>
+	<input type="range" min={min} max={max} value={min} step="1" aria-label={label} />
+	<button type="button" aria-label="Step forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button>
+</div>

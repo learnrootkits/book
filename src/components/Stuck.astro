@@ -1,0 +1,25 @@
+---
+// What to do when the virtual machine stops answering. For the pages that crash the kernel on purpose.
+import { Code } from '@astrojs/starlight/components';
+import Fold from './Fold.astro';
+---
+
+<Fold title="Is your virtual machine stuck?">
+	<div>
+		<p>This happens to everyone who writes kernel code. Your code is stored on your own computer, so you don’t lose it.</p>
+		<ol>
+			<li>Press <kbd>Ctrl</kbd> <kbd>A</kbd>, let go, and press <kbd>X</kbd>. This turns the virtual machine off, even when it’s frozen.</li>
+			<li>Correct the mistake in your code, and start the virtual machine again from your lab folder:<Code code="$ sh start.sh" lang="console" /></li>
+			<li>If it still doesn’t work, turn it off and go back to the snapshot. This undoes every change inside the virtual machine:<Code code="$ qemu-img snapshot -a clean disk.img" lang="console" /></li>
+		</ol>
+	</div>
+</Fold>
+
+<style>
+	div { padding: 1.125rem 1.25rem 1.25rem; border-top: 1px solid var(--line); line-height: 1.65; color: var(--sl-color-gray-2); }
+	p { margin: 0; }
+	ol { display: grid; gap: 0.875rem; margin: 1rem 0 0; padding-inline-start: 1.25rem; }
+	li::marker { font-weight: 600; color: var(--sl-color-accent); }
+	li :global(.expressive-code) { margin-top: 0.625rem; }
+	kbd { padding: 0.1em 0.4em; border: 1px solid var(--line); font: 0.875em var(--sl-font-mono); color: var(--sl-color-white); }
+</style>

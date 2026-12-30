@@ -1,0 +1,136 @@
+---
+title: Hello, kernel
+description: See how your first module works, and change it.
+---
+
+import Call from '../../../../components/Call.astro';
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+You've already built `hello` and loaded it into the kernel. Now we'll look at how it works, and then change what it says.
+
+<Opener of="hello-kernel" />
+
+## Two functions instead of main
+
+An ordinary program starts in `main`, does its work, and ends. A module has no `main`. It has two functions, and the kernel calls each of them at the right time:
+
+```c title="hello.c"
+static int hello_init(void)
+{
+	pr_info("hello: loaded\n");
+	return 0;
+}
+
+static void hello_exit(void)
+{
+	pr_info("hello: unloaded\n");
+}
+
+module_init(hello_init);
+module_exit(hello_exit);
+```
+
+The *init function* runs when the module arrives, and the *exit function* runs when it leaves. The last two lines tell the kernel which is which.
+
+## Where the message goes
+
+When you loaded the module, nothing appeared in the terminal, so you had to ask for the message with `dmesg`.
+
+The message went to the *kernel log*, a list of messages in the kernel's memory:
+
+<Call
+	kind="Kernel macro"
+	name="pr_info"
+	does="Adds a message to the kernel log. It works like `printf`."
+	header="linux/module.h"
+	code={'pr_info(`"hello: loaded\\n"`);'}
+	args={[
+		{ name: 'format string', text: 'The message. It starts with the name of our module, so that we can find it in the log, and `\\n` ends the line.' },
+	]}
+	source={{
+		snippet: 'pr_info',
+		note: '`printk` is the real function. `KERN_INFO` is the level of the message, and means that it\'s only for information.',
+		mark: ['printk', 'KERN_INFO'],
+	}}
+/>
+
+`dmesg` is an ordinary program that asks the kernel for this list. The kernel also shows its most serious messages directly on the screen, but ours isn't one of them.
+
+The log is also called the *ring buffer*, because the oldest messages are overwritten when it's full.
+
+A module can't use `printf` itself, because that function belongs to the C library, which only ordinary programs have.
+
+## The license
+
+The last lines of the file describe the module:
+
+```c title="hello.c"
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("Prints a message when it is loaded and removed");
+```
+
+The kernel reads the license too. Some of its parts can only be used by modules with the GPL license, and we'll need one of them for our first hook, later in this chapter.
+
+## How it's built
+
+A module has to fit the kernel that loads it, so it's built with that kernel's own tools:
+
+```make title="Makefile"
+obj-m += hello.o
+
+all:
+	make -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) modules
+```
+
+The first line names our module. The last one goes to the folder with the build tools of the running kernel, and tells them to build the module in our folder.
+
+## Changing it
+
+On your own computer, change the message in `hello_init`:
+
+```c title="hello.c" del={1} ins={2}
+	pr_info("hello: loaded\n");
+	pr_info("hello: this is my own message\n");
+```
+
+Then build the module again in the virtual machine, and load it. `modprobe` only knows the modules that are installed with the kernel, so for a file of our own we use `insmod`:
+
+```console
+# cd /root/code/hello
+# make
+# insmod ./hello.ko
+# dmesg | tail -n 1
+[   18.256227] hello: this is my own message
+```
+
+Change the text once more, build it, and load it again:
+
+```console
+# make
+# insmod ./hello.ko
+insmod: ERROR: could not insert module ./hello.ko: File exists
+```
+
+The kernel still has the old version. `make` only changed the file on the disk, and the kernel made its own copy when it loaded the module.
+
+Each time you change a module, remove the old one first:
+
+```console
+# rmmod hello
+# insmod ./hello.ko
+```
+
+Before you continue, change the message back to `hello: loaded`, run `make`, and remove the module.
+
+## Further reading
+
+- The kernel documentation on
+  [building external modules](https://docs.kernel.org/kbuild/modules.html).
+- The manual page for [dmesg](https://man7.org/linux/man-pages/man1/dmesg.1.html).
+
+<Next question="What happens when a module can't start?" href="/foundations/first-kernel-module/when-loading-fails/" page="2.3 When loading fails">
+
+Our init function returned 0, which tells the kernel that everything went well.
+
+</Next>

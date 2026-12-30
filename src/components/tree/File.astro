@@ -1,0 +1,18 @@
+---
+// A file in the tree of the side column. PageSidebar.astro opens it in the panel.
+const { name, n, added } = Astro.props;
+---
+
+<li>
+	<button type="button" data-file={n} class:list={{ changed: added > 0 }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3H6v18h12V7.5zM13.5 3v4.5H18" /></svg>{name}{added > 0 && <span title={`${added} new ${added === 1 ? 'line' : 'lines'} on this page`}>+{added}</span>}</button>
+</li>
+
+<style>
+	li { margin: 0; }
+	button { display: flex; align-items: center; gap: 0.4rem; width: 100%; padding: 0.22rem 0.4rem; border: 0; background: none; font: var(--sl-text-xs)/1.5 var(--sl-font-mono); color: var(--sl-color-gray-3); text-align: start; cursor: pointer; }
+	button:hover { color: var(--sl-color-accent); }
+	button:focus-visible { outline-offset: -3px; }
+	.changed { color: var(--sl-color-white); }
+	svg { flex: none; width: 1rem; height: 1rem; fill: none; stroke: var(--sl-color-gray-3); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+	span { font-weight: 600; color: var(--new); }
+</style>

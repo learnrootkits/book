@@ -1,0 +1,137 @@
+---
+title: Finding the file
+description: Find the module's control file in /proc, the function behind it, and the program that writes to it.
+next:
+  label: "Project: a rootkit detector"
+---
+
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+The file `/proc/rklings` is useful to us: we turn the escalation on and off by writing to it. It's also a trace. A defender who looks at `/proc` can find it, learn which module put it there, and see which program sends it orders. This page does all three.
+
+<Opener of="finding-the-file" />
+
+## A writable file in /proc
+
+Most files directly in `/proc` can only be read. A writable one there is unusual, so a defender can list them and look at what's left.
+
+Load the module again, and list the writable files:
+
+```console
+# cd /root/code/rklings
+# insmod ./rklings.ko active=0
+# find /proc -maxdepth 1 -type f -perm /222
+/proc/mtrr
+/proc/rklings
+/proc/latency_stats
+/proc/sysrq-trigger
+```
+
+`-perm /222` selects files that someone may write to. `-maxdepth 1` stays out of the subfolders, because `/proc/sys` alone has many writable settings. Three of these files belong to the kernel, so `/proc/rklings` is the one to look at.
+
+`check.sh` should print a line only when it finds something, so the new question leaves the three kernel files out by name. Add it to the end of the script:
+
+```bash title="check.sh"
+# Does a file in /proc accept orders?
+find /proc -maxdepth 1 -type f -perm /222 ! -name mtrr ! -name latency_stats ! -name sysrq-trigger | sed 's/^/writable file: /'
+```
+
+On a clean computer the command prints nothing. With our module loaded, it prints one line:
+
+```console
+# find /proc -maxdepth 1 -type f -perm /222 ! -name mtrr ! -name latency_stats ! -name sysrq-trigger | sed 's/^/writable file: /'
+writable file: /proc/rklings
+```
+
+This finds the file only if it's directly in `/proc` and its name is visible. A rootkit can put its file in a subfolder, or hide the name, which a later part of the book covers. Then this line stays silent.
+
+## The function behind the file
+
+The name `rklings` is easy to notice, but a rootkit could choose a harmless one. The function behind the file says more, because it still belongs to the module.
+
+Small files like ours are opened with `single_open`, which our `rk_open` calls. Its second argument is the address of the function that writes the answer. `bpftrace` counts from 0, so it's `arg1`, and `ksym` turns the address into a name. Other programs open such files too, so we only look at `grep`.
+
+Reading the file runs its function, which is safe here because the module is loaded. [Removing the file in time](/foundations/talking-to-user-space/removing-the-file/) showed what happens when it isn't.
+
+Start it, wait for `Attached 1 probe`, and read two files:
+
+```console
+# bpftrace -e '
+kprobe:single_open /comm == "grep"/ {
+    printf("answered by %s\n", ksym(arg1));
+}' &
+Attached 1 probe
+# grep . /proc/uptime /proc/rklings
+/proc/uptime:30.59 8.37
+/proc/rklings:active=0
+answered by uptime_proc_show
+answered by rk_show
+```
+
+The last two lines can arrive a second later.
+
+Stop `bpftrace`, and look up the unknown function:
+
+```console
+# kill %%
+# grep -w rk_show /proc/kallsyms
+ffffffffc0bb52a0 t rk_show	[rklings]
+```
+
+The word in brackets is the module that the function belongs to. A function that is part of the kernel itself, like `uptime_proc_show`, has none.
+
+Larger files in `/proc` are opened in other ways, so they don't appear here. The list of network connections is one of them. The rootkit KBeast replaced the function that writes it, and left out its own connection.
+
+## The program that sends orders
+
+A writable file is half the picture. A defender also wants the program that writes to it.
+
+The call trace of the crash on [Taking an order](/foundations/talking-to-user-space/taking-an-order/) showed that a write passes through `proc_reg_write` before it reaches our function, so we can watch it there. The program is still writing at that moment, so `comm` is the name of the sender.
+
+The first argument is the open file. `arg0` is only a number, so we have to say that it's the address of a `struct file`. The kernel keeps the name of the file in another structure, and the last line follows the addresses that lead to it.
+
+Start it, and send two orders:
+
+```console
+# bpftrace -e '
+kprobe:proc_reg_write {
+    $file = (struct file *)arg0;
+    printf("%s writes to %s\n", comm, str($file->f_path.dentry->d_name.name));
+}' &
+Attached 1 probe
+# echo 0 > /proc/rklings
+bash writes to rklings
+# python3 -c "open('/proc/rklings', 'w').write('1')"
+python3 writes to rklings
+# kill %%
+```
+
+A program that writes to an unknown file in `/proc` is probably the other half of the rootkit, the part that receives commands and passes them on. A rootkit in use therefore needs a less visible way to receive its orders, such as the folder names that our hook already reads.
+
+Remove the module:
+
+```console
+# rmmod rklings
+# ls /proc/rklings
+ls: cannot access '/proc/rklings': No such file or directory
+```
+
+## Your turn
+
+Two exercises of Rootkitlings practice this chapter:
+
+- [L03](https://rootkitlings.com/proc-status/): show the state of a module in a file.
+- [L04](https://rootkitlings.com/proc-control/): change the state by writing to it.
+
+They also handle cases that we left out, such as publishing the file twice, so read their instructions instead of copying our `proc.c`.
+
+## Further reading
+
+- Michael Hale Ligh et al., *The Art of Memory Forensics*, chapter 26, shows the code of KBeast's function, and how to find it in a copy of the memory.
+
+<Next question="Would we notice this module on a computer that we don't know?" href="/foundations/rootkit-detector/" page="Project: a rootkit detector">
+
+Our module has a hook and a control file in `/proc`, and `check.sh` now looks for both. It doesn't notice yet when a module hides itself, or when it's already gone.
+
+</Next>

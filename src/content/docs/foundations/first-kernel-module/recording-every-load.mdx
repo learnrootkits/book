@@ -1,0 +1,98 @@
+---
+title: Recording every load
+description: Record each module the moment it loads, because a rootkit can hide after it runs but not before.
+---
+
+import Call from '../../../../components/Call.astro';
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+A defender can record every module while it's being loaded. We'll do this in two ways: first with `bpftrace`, which reports the module before its code runs, and then with a record that stays on the disk.
+
+<Opener of="recording-every-load" />
+
+## Watching loads as they happen
+
+`bpftrace` can report each module at the moment the kernel loads it. Start it in the background, wait for `Attached 1 probe`, and load the rootkit:
+
+```console
+# bpftrace -e '
+tracepoint:module:module_load {
+    printf("%s loaded by %s\n", str(args.name), comm);
+}' &
+Attached 1 probe
+# insmod /root/code/rklings/rklings.ko
+rklings loaded by insmod
+```
+
+A *tracepoint* is a place in the kernel's code that was made for tools like this one. Here it gives us the name of the module and the program that loaded it. `args.name` is a value that the tracepoint provides, and `str` turns it into text.
+
+The tracepoint runs before the init function, so it also reports a module that fails on purpose, as in [When loading fails](/foundations/first-kernel-module/when-loading-fails/). If you record modules, keep the ones that failed too, because their code has already run in ring 0.
+
+Stop `bpftrace` and remove the module:
+
+```console
+# kill %%
+# rmmod rklings
+```
+
+## Keeping a record
+
+`bpftrace` only reports while it's running. To keep a record that survives, a defender uses the *audit system*, which writes chosen system calls to a file on the disk.
+
+One rule tells it what to record:
+
+<Call
+	kind="Command"
+	name="auditctl"
+	does="Changes the rules of the audit system."
+	code={'auditctl `-a always,exit` `-F arch=b64` `-S init_module,finit_module` `-k modules`'}
+	args={[
+		{ name: 'action and list', text: 'Adds a rule that always writes a record. `exit` does it when the system call returns, so the record contains the result.' },
+		{ name: 'architecture', text: 'The system calls of 64-bit programs. A real server needs the same rule with `b32`, because 32-bit programs use other numbers.' },
+		{ name: 'system calls', text: 'The two system calls that load a module.' },
+		{ name: 'key', text: 'A name for the records, so that we can search for them.' },
+	]}
+/>
+
+Install the audit system, add the rule, and load the rootkit once more:
+
+```console
+# apt install -y auditd
+# auditctl -a always,exit -F arch=b64 -S init_module,finit_module -k modules
+# insmod /root/code/rklings/rklings.ko
+```
+
+`ausearch` finds the records by their key. This is a part of its output:
+
+```console
+# ausearch -k modules -i
+type=KERN_MODULE msg=audit(...) : name=rklings 
+type=SYSCALL msg=audit(...) : arch=x86_64 syscall=finit_module success=yes exit=0 ... auid=root uid=root ... tty=ttyS0 ses=1 comm=insmod exe=/usr/bin/kmod key=modules
+```
+
+`auid` is the user who logged in. A load that failed is recorded too, with `success=no`.
+
+This record is written when the system call returns, so the init function has already run, and a rootkit could have prevented the record. The tracepoint reports the module earlier.
+
+The rule lasts until a restart, unless you write it to a file in `/etc/audit/rules.d`. Root can stop the audit system, so these records have to be sent to another computer too. Clean up before you go on:
+
+```console
+# rmmod rklings
+```
+
+## Your turn
+
+You can now do the first exercise of Rootkitlings, [L00](https://rootkitlings.com/kernel-module/). You write a module from scratch, without looking at ours, and a test checks that it loads and unloads cleanly.
+
+## Further reading
+
+- The manual pages for [auditctl](https://man7.org/linux/man-pages/man8/auditctl.8.html) and
+  [ausearch](https://man7.org/linux/man-pages/man8/ausearch.8.html).
+- The [bpftrace](https://github.com/bpftrace/bpftrace) reference, for the tracepoints a defender can watch.
+
+<Next question="Can we give the rootkit a setting, so we decide when it acts?" href="/foundations/state-and-ownership/" page="Chapter 3: State and ownership">
+
+The rootkit gives root to anyone who creates `rklings.e`, and the only switch it has is loading or removing the whole module.
+
+</Next>

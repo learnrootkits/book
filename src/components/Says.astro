@@ -1,0 +1,32 @@
+---
+// The caption of each step: a number, a short title, and an explanation. `x` in the text becomes code.
+export type Say = [title: string, text: string, functions?: string];
+interface Props { steps: Say[]; plain?: boolean }
+const { steps, plain } = Astro.props;
+---
+
+<div class:list={['says', { plain }]} aria-live="polite">
+	{steps.map(([title, text, functions], i) => (
+		<div class="say" hidden-step={i > 0 ? '' : undefined}>
+			{!plain && <span class="n">{i + 1}</span>}
+			<div>
+				<p class="t">{title.replaceAll("'", '’')}</p>
+				<p>{text.split('`').map((s, j) => (j % 2 ? <code>{s}</code> : s.replaceAll("'", '’')))}</p>
+				{functions && <p class="fn">Kernel functions: <code>{functions}</code></p>}
+			</div>
+		</div>
+	))}
+</div>
+
+<style is:global>
+	/* All captions share one grid cell, so stepping never moves the page. */
+	.fig .says { display: grid; padding: 1.5rem 1.5rem 1.75rem; border-top: 1px solid var(--line); }
+	.fig .say { grid-area: 1 / 1; display: grid; grid-template-columns: 2rem 1fr; gap: 1rem; }
+	.fig .plain .say { grid-template-columns: 1fr; }
+	.fig .say[hidden-step] { visibility: hidden; }
+	.fig .say .n { display: grid; place-items: center; width: 2rem; height: 2rem; background: var(--red); color: #fff; font-size: var(--sl-text-sm); font-weight: 700; }
+	.fig .say p { margin: 0; font-size: var(--sl-text-base); line-height: 1.7; color: var(--sl-color-gray-2); }
+	.fig .say .t { margin-bottom: 0.35rem; font-size: 1.125rem; font-weight: 600; line-height: 2rem; color: var(--sl-color-white); }
+	.fig .say .fn { margin-top: 0.6rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+	@media (max-width: 40rem) { .fig .says { padding: 1.25rem 1rem; } .fig .say { gap: 0.75rem; } }
+</style>

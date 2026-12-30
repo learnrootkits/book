@@ -1,0 +1,41 @@
+---
+// From the course: exercises/L04-proc-control/README.md, "Cross the userspace boundary".
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#copy-byte-arrow)';
+---
+
+<Steps
+	slug="copy-byte"
+	title="Two ways to read the program's byte"
+	desc="The program tee has the bytes 0 and newline in its memory. When rk_write reads the address directly, the processor stops it at the border between the two memories. With copy_from_user, the byte 0 is copied into the variable command of rk_write, and the newline stays where it is."
+	height={272}
+	phone={324}
+	tabs={['Use the address', 'Copy the byte']}
+	steps={[
+		["The processor stops the read", "The page belongs to a program, and `rk_write` reads it without asking for access first. The processor treats this as a mistake."],
+		["The function may cross the border", "`copy_from_user` allows the access, copies one byte into `command`, and forbids the access again. From here on, `rk_write` only uses its own copy."],
+	]}
+>
+	<rect class="zone" x="24" y="24" width="256" height="224" /><text class="name" x="44" y="56">Memory of tee</text>
+	<text x="44" y="100">text</text><rect class="node" x="44" y="116" width="64" height="56" /><text class="out code mid" x="76" y="152">0</text><rect class="node" x="108" y="116" width="64" height="56" /><text class="code mid" x="140" y="149">\n</text>
+	<rect class="zone" x="440" y="24" width="256" height="224" /><text class="name" x="460" y="56">The kernel's memory</text>
+	<text class="code name" x="460" y="100">rk_write</text>
+	<g data-at="1"><rect class="focal" x="460" y="116" width="216" height="56" /><text class="code mid" x="568" y="149">command = *text</text>
+		<path class="wire" d="M460,144 H374" /><path class="no" d="M352,136 l16,16 M368,136 l-16,16" /><text class="mid" x="360" y="116">not allowed</text></g>
+	<g data-at="2"><rect class="focal" x="460" y="116" width="216" height="56" /><text class="code" x="480" y="149">command</text><text class="out code mid name" data-at="2" x="640" y="152">0</text>
+		<path class="wire" data-carry="0" d="M76,172 V200 Q76,208 84,208 H560 Q568,208 568,200 V178" marker-end={arrow} /><text class="code mid" x="360" y="196">copy_from_user</text></g>
+
+	<Fragment slot="phone">
+		<Box x={12} y={12} w={336} h={128} name="Memory of tee" kind="zone" />
+		<text class="end" x="208" y="97">text</text>
+		<rect class="node" x="220" y="64" width="56" height="56" />
+		<text class="out code mid" x="248" y="100">0</text>
+		<rect class="node" x="276" y="64" width="56" height="56" />
+		<text class="code mid" x="304" y="97">\n</text>
+		<Box x={12} y={188} w={336} h={124} name="The kernel's memory" kind="zone" />
+		<text class="code name" x="28" y="241">rk_write</text>
+		<g data-at="1"><rect class="focal" x="28" y="252" width="304" height="48" /><text class="code mid" x="180" y="281">command = *text</text><path class="wire" d="M248,252 V178" /><path class="no" d="M240,156 l16,16 M256,156 l-16,16" /><text x="268" y="169">not allowed</text></g>
+		<g data-at="2"><rect class="focal" x="28" y="252" width="304" height="48" /><text class="code" x="44" y="281">command</text><text class="out code mid name" data-at="2" x="248" y="284">0</text><path class="wire" data-carry="0" d="M248,120 V246" marker-end={arrow} /><text class="code end" x="234" y="169">copy_from_user</text></g>
+	</Fragment>
+</Steps>

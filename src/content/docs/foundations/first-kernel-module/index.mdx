@@ -1,0 +1,34 @@
+---
+title: Your first kernel module
+description: Turn a module into a rootkit that gives you root, then catch it by the traces it leaves.
+---
+
+import Next from '../../../../components/Next.astro';
+
+At the end of the last chapter, we found the function that a rootkit has to hook to hide a file. To hook it, we need code in ring 0, and the usual way there is a module.
+
+You've already put one there. Your computer is probably using dozens of them right now, mostly for hardware such as the network card, the sound, and the screen.
+
+A module runs with the same privileges as the rest of the kernel, so only root can load one.
+This is also why many Linux rootkits are modules, and why they're called *LKM rootkits*.
+
+In this chapter, you'll turn a module into a working rootkit. By the end, a folder with the right name hands you a root shell. Then you'll see how a defender catches it.
+
+1. [A module at work](/foundations/first-kernel-module/a-module-at-work/): remove a real module, put it back, and check who made it.
+2. [Hello, kernel](/foundations/first-kernel-module/hello-kernel/): see how your first module works, and change it.
+3. [When loading fails](/foundations/first-kernel-module/when-loading-fails/): make it fail on purpose, and see why some rootkits do the same.
+4. [Reading a crash report](/foundations/first-kernel-module/reading-a-crash-report/): crash the kernel, and find the mistake.
+5. [Watching other programs](/foundations/first-kernel-module/watching-other-programs/): hook a function of the kernel, and react when any program creates a folder.
+6. [Giving yourself root](/foundations/first-kernel-module/giving-yourself-root/): turn the hook into a rootkit that hands out root.
+7. [Catching it](/foundations/first-kernel-module/what-it-leaves-behind/): find the rootkit by the two traces it leaves.
+8. [Recording every load](/foundations/first-kernel-module/recording-every-load/): record each module the moment it loads.
+
+You'll also start `check.sh`, a script that stays silent until it finds something. Each time you learn to spot a new trace, you add one line to it, and it grows with the rootkit until the end of this part.
+
+Everything in this chapter runs in the virtual machine from [Setting up a lab](/getting-started/setting-up-a-lab/).
+
+<Next question="What does a module change in a running kernel?" href="/foundations/first-kernel-module/a-module-at-work/" page="2.1 A module at work">
+
+Before we return to our own module, let's look at one that your virtual machine needs.
+
+</Next>

@@ -1,0 +1,26 @@
+---
+// A folder in the tree of the side column. Closed, it shows how many lines changed inside.
+const { name, added } = Astro.props;
+---
+
+<details open>
+	<summary><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path class="shut" d="M3 5h6l2 2.5h10V19H3z" /><path class="wide" d="M3 19V5h6l2 2.5h8V10M3 19l3-9h16l-3 9z" /></svg>{name}{added > 0 && <span title={`${added} new lines on this page`}>+{added}</span>}</summary>
+	<ul><slot /></ul>
+</details>
+
+<style>
+	details, ul { margin: 0; padding: 0; }
+	summary { display: flex; align-items: center; gap: 0.4rem; padding: 0.22rem 0.4rem; font: 600 var(--sl-text-xs)/1.5 var(--sl-font-mono); color: var(--sl-color-gray-2); cursor: pointer; list-style: none; user-select: none; }
+	@media (max-width: 49.99rem) { summary { min-height: 2.5rem; } }
+	summary::-webkit-details-marker { display: none; }
+	summary:hover { color: var(--sl-color-accent); }
+	summary:focus-visible { outline-offset: -3px; }
+	svg { flex: none; width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+	.arrow { width: 0.75rem; height: 0.75rem; stroke-width: 2.5; transition: transform 0.12s; }
+	[open] > summary .arrow { transform: rotate(90deg); }
+	details:not([open]) > summary .wide, [open] > summary .shut, [open] > summary span { display: none; }
+	span { color: var(--new); }
+	/* The line starts below the middle of the arrow. */
+	ul { margin-inline-start: 0.75rem; padding-inline-start: 0.5rem; border-inline-start: 1px solid var(--line); list-style: none; }
+	@media (prefers-reduced-motion: reduce) { .arrow { transition: none; } }
+</style>

@@ -1,0 +1,57 @@
+---
+// The addresses are made up and small. The order of the calls is the one in rklings.c.
+import Steps from '../Steps.astro';
+const used = [0, 1, 2, 5, 6, 13]; // by other parts of the kernel
+const cells = Array.from({ length: 16 }, (_, i) => i);
+const arrow = 'url(#state-memory-arrow)';
+const code = [{ file: 'rklings.c', text: 'static char *secret;\n…\n\tsecret = kzalloc(strlen(trigger) + 1, GFP_KERNEL);\n…\n\tmemcpy(secret, trigger, strlen(trigger) + 1);\n…\n\tkfree(secret);', run: { 1: '1', 2: '3', 3: '5', 4: '7' } }];
+---
+
+<Steps
+	slug="state-memory"
+	title="Asking the kernel for memory"
+	desc="The module calls kzalloc, and the kernel answers with a place at address 9, big enough for the name. The module copies the trigger name there and keeps the address in its pointer. In rk_exit, kfree gives the memory back, and the address in the pointer must not be used anymore."
+	height={312}
+	phone={288}
+	code={code}
+	steps={[
+		["Before the request", "The module has a pointer named `secret`, but it doesn't lead anywhere yet. Some of the kernel's memory is already used by other parts."],
+		["kzalloc reserves memory", "The kernel finds a free place big enough for the name, fills it with zeros, and returns its address. The module keeps the address in `secret`."],
+		["The module copies the name", "The module copies the trigger name into the place it was given. No other part of the kernel gets the same place while the module holds it."],
+		["kfree gives it back", "The module passes the same address to `kfree`. The place is free again. `secret` still holds the old address, but the module must not use it anymore, because the kernel may have given the place to someone else."],
+	]}
+>
+	<rect class="node" x="40" y="16" width="280" height="80" /><text class="name" x="60" y="44">Our module</text><text class="code" x="60" y="74">secret</text>
+	<rect class="cell" x="120" y="54" width="176" height="30" /><text class="mid" data-at="1" x="208" y="74">nowhere</text><text class="name mid" data-at="2 3" x="208" y="74">address 9</text><text class="mid" data-late data-at="4" x="208" y="74">address 9 (old)</text>
+	<path class="wire" data-carry="address 9" data-at="2" d="M420,186 V77 Q420,69 412,69 H302" marker-end={arrow} /><path class="wire" data-carry="rklings.e" data-at="3" d="M296,69 H412 Q420,69 420,77 V186" marker-end={arrow} /><path class="wire" data-carry="address 9" data-at="4" d="M296,69 H412 Q420,69 420,77 V186" marker-end={arrow} />
+	<text class="code" data-at="2" x="436" y="130">kzalloc</text><text class="code" data-at="4" x="436" y="130">kfree</text>
+	{cells.map((i) => <g><rect class="cell" x={40 + 40 * i} y="192" width="40" height="40" />{used.includes(i) && <path class="used" d={`M${40 + 40 * i},212 l20,-20 M${40 + 40 * i},232 l40,-40 M${60 + 40 * i},232 l20,-20`} />}<text class="mid" x={60 + 40 * i} y="252">{i}</text></g>)}
+	<rect class="focal" data-stay data-at="2 3" x="400" y="192" width="160" height="40" />
+	<text class="name mid" data-now data-at="2" x="480" y="217">zeros</text><text class="code mid" data-stay data-at="3" x="480" y="217">rklings.e</text>
+	<text x="40" y="288">The kernel's memory. Striped places are used by other parts.</text>
+
+	<Fragment slot="phone">
+		<rect class="node" x="12" y="12" width="336" height="76" />
+		<text class="name" x="28" y="38">Our module</text>
+		<text class="code" x="28" y="70">secret</text>
+		<rect class="cell" x="84" y="50" width="180" height="28" />
+		<text class="mid" data-at="1" x="174" y="70">nowhere</text>
+		<text class="name mid" data-at="2 3" x="174" y="70">address 9</text>
+		<text class="mid" data-late data-at="4" x="174" y="70">address 9 (old)</text>
+		<path class="wire" data-carry="address 9" data-at="2" d="M243,164 V84" marker-end={arrow} />
+		<path class="wire" data-carry="rklings.e" data-at="3" d="M243,78 V164" marker-end={arrow} />
+		<path class="wire" data-carry="address 9" data-at="4" d="M243,78 V164" marker-end={arrow} />
+		<text class="code mid" data-at="2" x="290" y="130">kzalloc</text>
+		<text class="code mid" data-at="4" x="290" y="130">kfree</text>
+		{cells.slice(4, 12).map((i) => { const x = 12 + 42 * (i - 4); return <g><rect class="cell" x={x} y="170" width="42" height="42" />{used.includes(i) && <path class="used" d={`M${x},191 l21,-21 M${x},212 l42,-42 M${x + 21},212 l21,-21`} />}<text class="mid" x={x + 21} y="232">{i}</text></g>; })}
+		<rect class="focal" data-stay data-at="2 3" x="222" y="170" width="126" height="42" />
+		<text class="name mid" data-now data-at="2" x="285" y="196">zeros</text>
+		<text class="code mid" data-stay data-at="3" x="285" y="196">rklings.e</text>
+		<text x="12" y="258">The kernel's memory. Striped places</text>
+		<text x="12" y="278">are used by other parts.</text>
+	</Fragment>
+</Steps>
+
+<style>
+	.used { stroke: var(--sl-color-white); }
+</style>

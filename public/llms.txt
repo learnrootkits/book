@@ -1,0 +1,20 @@
+# The Rootkit Book
+
+> A step-by-step written guide to building a Linux kernel rootkit, one mechanism at a time, then detecting it. For education and authorized testing only.
+
+## Start here
+- [Introduction](https://book.learnrootkits.com/introduction/)
+- [Set up the lab](https://book.learnrootkits.com/getting-started/setting-up-a-lab/)
+- [Your first module](https://book.learnrootkits.com/getting-started/first-module/)
+
+## Foundations
+- [Meet the kernel](https://book.learnrootkits.com/foundations/meet-the-kernel/)
+- [Your first kernel module](https://book.learnrootkits.com/foundations/first-kernel-module/)
+- [State and ownership](https://book.learnrootkits.com/foundations/state-and-ownership/)
+- [Talking to user space](https://book.learnrootkits.com/foundations/talking-to-user-space/)
+
+## Related
+- [Rootkitlings exercises](https://rootkitlings.com/): the hands-on companion.
+- [Project home](https://learnrootkits.com/)
+
+The full page list is in the sitemap: https://book.learnrootkits.com/sitemap-index.xml

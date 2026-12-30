@@ -1,0 +1,151 @@
+---
+title: Reading a crash report
+description: Crash the kernel with one wrong pointer, and find the mistake in the report that it prints.
+---
+
+import Stuck from '../../../../components/Stuck.astro';
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+`hello` told the kernel that something was wrong. A module can also fail without noticing, for example when it uses a pointer that doesn't lead anywhere.
+
+<Opener of="reading-a-crash-report" />
+
+You'll make this mistake sooner or later, so we'll make it now, while we know where it is. The kernel answers with a page of numbers, and you only need four of its lines.
+
+## A pointer that leads nowhere
+
+On your own computer, create the folder `code/crash`, copy the `Makefile` of `hello` into it, and change `hello.o` to `crash.o`.
+
+Then write this in `crash.c`:
+
+```c title="crash.c" {8,13}
+#include <linux/module.h>
+
+struct settings {
+	int first;
+	int second;
+};
+
+static struct settings *settings;
+
+static int crash_init(void)
+{
+	pr_info("crash: loaded\n");
+	settings->second = 1;
+	return 0;
+}
+
+static void crash_exit(void)
+{
+	pr_info("crash: unloaded\n");
+}
+
+module_init(crash_init);
+module_exit(crash_exit);
+
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("Uses a pointer that leads nowhere");
+```
+
+The first marked line declares a pointer, but nothing ever gives it an address. It contains 0, which C calls `NULL`. The second one *dereferences* it, which means that it uses the memory at that address.
+
+The compiler doesn't complain. Build the module and load it:
+
+```console
+# cd /root/code/crash
+# make
+# insmod ./crash.ko
+```
+
+Dozens of lines appear, and they end with `Killed`. This is called an *oops*, the kernel's report about a mistake in its own code.
+
+You didn't need `dmesg` this time, because the kernel also prints its most serious messages directly on the screen of the virtual machine, which is your terminal.
+
+## The four lines that matter
+
+These are the lines to look for. The rest is left out here:
+
+```text title="Virtual machine, as root"
+BUG: kernel NULL pointer dereference, address: 0000000000000004
+CPU: 0 UID: 0 PID: 1947 Comm: insmod Tainted: G           OE       7.0.0-48-generic
+RIP: 0010:crash_init+0x17/0x30 [crash]
+Call Trace:
+```
+
+Each of them answers one question:
+
+| Line | Question | Answer |
+| ---- | -------- | ------ |
+| `BUG` | What went wrong? | The kernel used a pointer that was `NULL` |
+| `Comm` | Which process was running? | `insmod` |
+| `RIP` | Where in the code? | In `crash_init`, in the module `crash` |
+| `Call Trace` | How did it get there? | The list of functions below this line |
+
+The word `Tainted` is explained in [Catching it](/foundations/first-kernel-module/what-it-leaves-behind/).
+
+`RIP` is the register that holds the address of the current instruction. The kernel has looked up the function for us, and `+0x17` says how many bytes after its start the mistake is.
+
+## Why the address is 4
+
+Our pointer is 0, but the report says 4. The structure starts at address 0, and `first` takes the first 4 bytes, so `second` is at address 4.
+
+You can use this in your own reports. When the address is a very small number, a pointer to a structure was probably `NULL`, and the number tells you which field the code wanted.
+
+The processor looked for this address in the page table, and found that there is no real page behind it. It then interrupted our code and ran the kernel, as it does for an ordinary program.
+
+## Reading the call trace
+
+Each function in the list was called by the one below it, so read it from the bottom to the top. This is a part of ours:
+
+```text title="Virtual machine, as root"
+ do_one_initcall+0x59/0x350
+ do_init_module+0x8b/0x290
+ load_module+0x855/0x960
+ init_module_from_file+0xfb/0x180
+ idempotent_init_module+0x10e/0x300
+ __x64_sys_finit_module+0x73/0xf0
+```
+
+You don't know these functions, but their names show what happened. `insmod` made the system call `finit_module`. The kernel loaded the module, and then called its init function, which crashed.
+
+When a line starts with `?`, the kernel isn't sure that this function was involved. You can skip it.
+
+## The kernel is still running
+
+Our code was running for `insmod`, so the kernel ended that process. The rest of the virtual machine still works.
+
+The module is still loaded, though. Try to remove it:
+
+```console
+# lsmod | grep crash
+crash                  12288  1
+# rmmod crash
+rmmod: ERROR: Module crash is in use
+```
+
+Its init function never finished, so the kernel still counts it as busy, and it will stay that way.
+
+After an oops, always restart. The code stopped in the middle of its work, and nobody knows what it left behind:
+
+```console
+# reboot
+```
+
+This time, the virtual machine survived. If the same mistake happens while the kernel is doing something that everything else waits for, the whole computer stops. You then have to turn it off with `Ctrl-A`, then `X`.
+
+<Stuck />
+
+For a rootkit, this report is a problem, because it names the module that caused the crash.
+
+## Further reading
+
+- The kernel documentation on [bug hunting](https://docs.kernel.org/admin-guide/bug-hunting.html) explains how to find
+  the line of C code from an oops.
+- The kernel documentation on [tainted kernels](https://docs.kernel.org/admin-guide/tainted-kernels.html) lists the letters after `Tainted`.
+
+<Next question="How can our module run when another program acts?" href="/foundations/first-kernel-module/watching-other-programs/" page="2.5 Watching other programs">
+
+Our module runs when we load it and when we remove it, and never in between. A rootkit has to react to what other programs do.
+
+</Next>

@@ -1,0 +1,103 @@
+---
+title: Catching a hidden process
+description: Find a process that ps won't show by asking for it in another way, and see a real tool do the same.
+---
+
+import Call from '../../../../components/Call.astro';
+import CrossView from '../../../../components/diagrams/CrossView.astro';
+import Next from '../../../../components/Next.astro';
+
+The bind mount from the [last page](/foundations/meet-the-kernel/processes/) hides a process from `ps` by covering the folder that `ps` reads. The process is still running, so a defender who doesn't go through `/proc` can still reach it.
+
+<CrossView />
+
+Start a `sleep` and cover its folder again, as before. If you've restarted the virtual machine since then, create `/tmp/empty` again first. In this run, `sleep` is process 1500. Use your own number in the commands below.
+
+## Asking in another way
+
+The `kill` command sends a signal to a PID, without using `/proc`. Signal 0 does nothing to the process, but the answer still says whether it exists:
+
+<Call
+	kind="Command"
+	name="kill"
+	does="Sends a signal to a process."
+	code={'kill `-0` `1500`'}
+	args={[
+		{ name: 'signal', opt: true, text: 'Which signal to send. 0 is a test: the kernel checks the process but delivers nothing.' },
+		{ name: 'PID', text: 'The process to ask about.' },
+	]}
+	returns="Exit status 0 if the process exists, and 1 with an error if it doesn't."
+/>
+
+Ask about the hidden PID, then about one that doesn't exist, and read the exit status each time with `$?`:
+
+```console
+# kill -0 1500
+# echo $?
+0
+# kill -0 99999
+-bash: kill: (99999) - No such process
+# echo $?
+1
+```
+
+The answer for the hidden process is 0, so it exists, even though `ps` doesn't list it.
+
+## A tool that asks for you
+
+Trying every PID by hand would take all day. `unhide` does it for you. Its `checkkill` test sends signal 0 to every possible PID, and reports each one that answers but that `ps` doesn't list:
+
+```console
+# unhide checkkill
+Unhide 20240509
+Copyright © 2010-2024 Yago Jesus & Patrick Gouin
+License GPLv3+ : GNU GPL version 3 or later
+http://www.unhide-forensics.info
+
+NOTE : This version of unhide is for systems using Linux >= 2.6
+
+Used options:
+[*]Searching for Hidden processes through kill(..,0) scanning
+
+Found HIDDEN PID: 1500
+	Cmdline: "<none>"
+	Executable: "<no link>"
+	"<No comm file>"  ... maybe a transitory process"
+```
+
+The largest PID on this kernel is 4194303, so `checkkill` makes about four million `kill` calls. Even so, it finishes in about a second.
+
+## Looking at the mount directly
+
+The signal check doesn't use `/proc`, so it doesn't matter how the process was hidden there. For a bind mount, there is also a direct way to look. `findmnt` lists the mounts, and there is normally none on the folder of a process:
+
+```console
+# findmnt -n -o TARGET,SOURCE | grep /proc/
+│ ├─/proc/sys/fs/binfmt_misc                    systemd-1
+│ │ └─/proc/sys/fs/binfmt_misc                  binfmt_misc
+│ └─/proc/1500                                  tmpfs[/empty]
+```
+
+The first two lines are normal system mounts. The last line, for `/proc/1500`, is the bind mount that hides the process. `/tmp` is a file system of its own here, a `tmpfs`, so our folder appears as `/empty` inside it. Undo it, and end the process:
+
+```console
+# umount /proc/1500
+# kill 1500
+```
+
+## What the signal check can't see
+
+A rootkit in the kernel can change the answer to `kill` as well, and then `unhide` finds nothing. Our rootkit will instead change the list of names in `/proc`, so the signal check still catches it.
+
+An investigator who doesn't trust any answer of the running kernel copies the whole memory of the computer, and searches the copy for processes on another machine. This is called *memory forensics*.
+
+## Further reading
+
+- [unhide](https://www.unhide-forensics.info/) is the tool, and its manual page lists the other ways it asks.
+- Michael Hale Ligh et al., *The Art of Memory Forensics*, chapter 26, compares several lists of processes to find hidden ones, and chapter 27 shows a rootkit that tries to escape a check like this one.
+
+<Next question="What stops a process from changing another one?" href="/foundations/meet-the-kernel/separate-memory/" page="1.6 Separate memory">
+
+We fooled `ps` by changing what it reads. It would be simpler to change its memory directly, while it's running.
+
+</Next>

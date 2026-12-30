@@ -1,0 +1,147 @@
+---
+title: Removing the file in time
+description: Leave a file behind that leads to a module that is gone, and read what the kernel says about it.
+---
+
+import LeftBehind from '../../../../components/diagrams/LeftBehind.astro';
+import Stuck from '../../../../components/Stuck.astro';
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+When a module forgets to free its memory, that memory is lost until the next restart. When it forgets to remove its file, any program can still open the file, and reading it can crash the kernel.
+
+<Opener of="removing-the-file" />
+
+We'll make this mistake once, to see what the report looks like, and then look at the order that prevents it.
+
+## Leaving the file behind
+
+In `proc.c`, turn the line that removes the file into a comment:
+
+```c title="proc.c" ins={3}
+void rk_proc_unpublish(void)
+{
+	// proc_remove(proc_entry);
+}
+```
+
+Build the module, load it, and remove it:
+
+```console
+# cd /root/code/rklings
+# make
+# insmod ./rklings.ko
+# rmmod rklings
+# lsmod | grep rklings
+# ls /proc/rklings
+/proc/rklings
+```
+
+`lsmod` doesn't list the module anymore, but its file is still there.
+
+:::caution[The next command stops the virtual machine]
+Reading the file freezes everything in it. Afterwards, turn it off with `Ctrl-A`, then `X`.
+:::
+
+Read the file:
+
+```console
+# cat /proc/rklings
+```
+
+## Reading the report
+
+These are the lines that matter. The rest, and the time in front of each line, is left out:
+
+```text title="Virtual machine, as root"
+Oops: int3: 0000 [#1] SMP NOPTI
+CPU: 0 UID: 0 PID: 1663 Comm: cat Tainted: G           OE       7.0.0-48-generic
+RIP: 0010:qrtr_proto_init+0x291/0xff0 [qrtr]
+Call Trace:
+ proc_reg_read_iter+0x5c/0xb0
+Modules linked in: qrtr ... [last unloaded: rklings(OE)]
+Kernel panic - not syncing: Fatal exception in interrupt
+```
+
+`RIP` blames `qrtr`, a network module that has nothing to do with our file. You may see another name there. The figure shows how the processor got to that place:
+
+<LeftBehind />
+
+When the kernel frees the code of a module, it fills the memory with an instruction named `int3`. It interrupts the running code and makes the processor call the kernel, which prints this report under that name. The address doesn't belong to our module anymore, so the name after `RIP` says nothing about the cause.
+
+The last line is a *panic*: the kernel stops everything. The crash in [Reading a crash report](/foundations/first-kernel-module/reading-a-crash-report/) only ended one process. But the kernel treats an `int3` in its own code as an urgent interrupt, and it can't continue after a crash inside an interrupt.
+
+## Finding the module that left
+
+After such a crash, look at the end of the line `Modules linked in`. It names the last module that was removed, `rklings`, and `OE` says that it came from outside the kernel and has no valid signature, as in [Catching it](/foundations/first-kernel-module/what-it-leaves-behind/).
+
+You can also meet such a file without knowing that its module is gone. If a file in `/proc` leads to a module that `lsmod` doesn't list, reading it can crash the kernel as it did here.
+
+So don't read an unknown file in `/proc` on a real server when its module may already be gone. It can stop the server, and everything that you wanted to examine in its memory is lost. Copy the memory first, and examine the copy on another computer.
+
+## Waiting for the last reader
+
+Turn the virtual machine off with `Ctrl-A`, then `X`, and start it again. Remove the two slashes in front of `proc_remove` before you do anything else.
+
+<Stuck />
+
+The module now removes its file, but a program could be inside `rk_show` at that very moment. Reading is normally too fast to test this, so make the function wait for 3 seconds. This change is only for the experiment:
+
+```c title="proc.c" ins={1,5}
+#include <linux/delay.h>
+
+static int rk_show(struct seq_file *output, void *unused)
+{
+	ssleep(3);
+	seq_printf(output, "active=%d\n", rk_state_is_active(proc_state));
+	return 0;
+}
+```
+
+Start a read in the background, and remove the module one second later. `time` measures how long that takes:
+
+```console
+# cd /root/code/rklings
+# make
+# insmod ./rklings.ko
+# cat /proc/rklings &
+# sleep 1; time rmmod rklings
+active=1
+cat: /proc/rklings: Input/output error
+
+real	0m1.952s
+```
+
+We've left out the lines that the shell adds. `rmmod` needed about 2 seconds, because `proc_remove` waited until our function had finished. `cat` got its answer, asked whether there was more, and received an error, because the file was gone by then.
+
+## The order in rk_exit
+
+This is why `rk_exit` removes the file before it frees the state. After `proc_remove` has returned, no program is inside `rk_show`, and none can enter it anymore. `unregister_kprobe` does the same for the handler, as you saw in [Asking for memory](/foundations/state-and-ownership/asking-for-memory/).
+
+If you free the state first, `rk_show` can read memory that already belongs to someone else. You often won't notice this when you test the module, because the old value may still be there.
+
+Every hook and every file that our rootkit will add follows the same order: first close each way into the module, then free what the code behind it uses.
+
+Remove the line with `ssleep` and its `#include`. Your files should now be the same as in **Your code**, next to this page.
+
+Run `make`, and check that the file leaves with the module:
+
+```console
+# make
+# insmod ./rklings.ko
+# cat /proc/rklings
+active=1
+# rmmod rklings
+# ls /proc/rklings
+ls: cannot access '/proc/rklings': No such file or directory
+```
+
+## Further reading
+
+- The kernel documentation on [bug hunting](https://docs.kernel.org/admin-guide/bug-hunting.html) explains the other lines of the report.
+
+<Next question="How can a program give the running module a new value?" href="/foundations/talking-to-user-space/taking-an-order/" page="4.3 Taking an order">
+
+The module answers, and it leaves safely. But to turn the escalation off, we still have to remove the module and load it again.
+
+</Next>

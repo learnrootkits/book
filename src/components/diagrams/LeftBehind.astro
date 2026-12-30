@@ -1,0 +1,36 @@
+---
+// The moment after rmmod, with and without proc_remove. The report on the page shows what follows.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#left-behind-arrow)';
+---
+
+<Steps
+	slug="left-behind"
+	title="After the module is removed"
+	desc="With proc_remove, the file and the code of the module are both gone, so cat finds no file. Without it, the file is still in /proc and contains the address of rk_show. The code there was freed, and the memory is filled with int3, which interrupts the code and calls the kernel."
+	height={272}
+	phone={344}
+	tabs={['Without proc_remove', 'With proc_remove']}
+	steps={[
+		["The file leads to memory that was freed", "The file still contains the address of `rk_show`. When `cat` reads it, the kernel jumps to that address and runs the instruction it finds there."],
+		["The file and the code are gone", "`cat` can't find the file, so nobody uses the old address anymore."],
+	]}
+>
+	<rect class="zone" x="24" y="24" width="296" height="224" /><text class="code name" x="44" y="56">/proc</text>
+	<rect class="zone" x="400" y="24" width="296" height="224" /><text class="name" x="420" y="56">The kernel's memory</text>
+	<text class="end" x="676" y="228">where the module was</text>
+	<g data-at="1"><rect class="node" x="44" y="96" width="256" height="88" /><text class="code name" x="64" y="130">rklings</text><text x="64" y="160">address of rk_show</text>
+		<path class="wire" d="M300,140 H414" marker-end={arrow} />
+		<rect class="focal" x="420" y="96" width="256" height="88" /><text class="code name mid" x="548" y="130">int3 int3 int3</text><text class="mid" x="548" y="160">rk_show used to be here</text></g>
+	<g data-at="2"><rect class="gone" x="44" y="96" width="256" height="88" /><text class="code name" x="64" y="130">rklings</text><text x="64" y="160">removed</text>
+		<rect class="gone" x="420" y="96" width="256" height="88" /><text class="code name mid" x="548" y="130">int3 int3 int3</text><text class="mid" x="548" y="160">nothing leads here</text></g>
+
+	<Fragment slot="phone">
+		<Box x={12} y={12} w={336} h={124} name="`/proc" kind="zone" />
+		<Box x={12} y={188} w={336} h={148} name="The kernel's memory" kind="zone" />
+		<text class="end" x="332" y="320">where the module was</text>
+		<g data-at="1"><rect class="node" x="28" y="52" width="304" height="68" /><text class="code name" x="44" y="80">rklings</text><text x="44" y="104">address of rk_show</text><path class="wire" d="M260,120 V226" marker-end={arrow} /><Box x={28} y={232} w={304} h={64} name="`int3 int3 int3" sub="rk_show used to be here" kind="focal" /></g>
+		<g data-at="2"><rect class="gone" x="28" y="52" width="304" height="68" /><text class="code name" x="44" y="80">rklings</text><text x="44" y="104">removed</text><Box x={28} y={232} w={304} h={64} name="`int3 int3 int3" sub="nothing leads here" kind="gone" /></g>
+	</Fragment>
+</Steps>

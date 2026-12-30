@@ -1,0 +1,198 @@
+---
+draft: true
+title: Hiding a file from ls
+description: The getdents trick. The first concealment mechanism, and the model for every one that follows.
+---
+
+import GetdentsDemo from '../../../components/GetdentsDemo.astro';
+import PeekLink from '../../../components/PeekLink.astro';
+import PeekSource from '../../../components/PeekSource.astro';
+import Opener from '../../../components/Opener.astro';
+
+This is the first concealment mechanism, and it is worth slowing down for,
+because every other one in this part is a variation on it. Hide a file, and you
+have learned the shape of hiding a process, a module, and a network port.
+
+<Opener of="hiding-a-file" />
+
+## The problem
+
+You have a file on disk, say `/tmp/rootkit.ko`. You want it to keep existing and
+keep working, but you want it to vanish from `ls`. Not moved. Not renamed. Not
+encrypted. Still openable by its exact name, still there in every real sense, but
+absent from the listing.
+
+To do that without touching the file, you have to understand one thing: when you
+run `ls`, it never looks at the disk.
+
+## How `ls` really works
+
+`ls` asks the kernel for the contents of a directory through a single system
+call, `getdents64` ("get directory entries"). The kernel walks the real
+directory on disk, and writes a packed list of records back into a buffer that
+`ls` provided. `ls` then formats whatever is in that buffer and prints it.
+
+Each record is a `struct linux_dirent64`:
+
+```c title="include/linux/dirent.h (annotated)"
+struct linux_dirent64 {
+    u64            d_ino;       // inode number
+    s64            d_off;       // offset to the next record
+    unsigned short d_reclen;    // length of THIS record, in bytes
+    unsigned char  d_type;      // file, directory, symlink, ...
+    char           d_name[];    // null-terminated filename, variable length
+};
+```
+
+The records are not an array. They are packed back to back, and each one carries
+its own length in `d_reclen`. To walk the buffer you start at the top and jump
+forward `d_reclen` bytes at a time until you have covered the number of bytes the
+call returned.
+
+The block above is annotated for reading. Open the <PeekLink to="src-dirent64">verbatim struct</PeekLink> to see it exactly as the kernel declares it.
+
+<PeekSource id="src-dirent64" name="linux_dirent64" />
+
+:::note
+This is the whole reason the trick works. Userspace receives a buffer and a byte
+count. It has no independent way to check what the directory "really" contains.
+Whatever is in that buffer *is* the directory, as far as `ls` can tell.
+:::
+
+So the plan writes itself. Sit on the path that buffer takes out of the kernel,
+and remove our record before `ls` ever sees it.
+
+The kernel fills that buffer in `filldir64`, one record at a time, writing each
+straight into userspace, and `getdents64` returns the number of bytes written:
+`count - buf.ctx.count`. Our hook runs on the way back out and edits those bytes.
+Read the real syscall for yourself: <PeekLink to="src-getdents64">getdents64</PeekLink>.
+
+<PeekSource id="src-getdents64" name="getdents64" />
+
+## A naive version, and why it fails
+
+The obvious first attempt: walk the buffer, and when you find the record whose
+`d_name` is `rootkit.ko`, zero it out.
+
+```c title="naive.c (do not do this)"
+if (strcmp(d->d_name, "rootkit.ko") == 0) {
+    memset(d, 0, d->d_reclen);   // "erase" the record
+}
+```
+
+Run that and the file does disappear from `ls`, but the listing is now broken.
+Sometimes entries after it vanish too, sometimes `ls` prints garbage, sometimes
+it loops. The reason is `d_reclen`. The records are a chain held together by
+their lengths. You did not remove a link from the chain; you blanked one in
+place, so its `d_reclen` is now `0`. The walker reads a zero length, fails to
+advance, and the whole structure after that point is corrupt.
+
+Hiding an entry is not erasing it. It is *unlinking* it, and then closing the gap.
+
+## The real mechanism
+
+After the real `getdents64` has filled the buffer, we walk it. When a record
+matches, we copy everything after it down over the top of it, and we shrink the
+total byte count the call reports. The chain stays intact; it is just one link
+shorter.
+
+```c title="hide_dirents()" {7-10}
+// buf: the dirent buffer the kernel just filled.
+// len: how many bytes it wrote (the syscall's return value).
+// returns: the new length, with matching entries spliced out.
+static int hide_dirents(void *buf, int len)
+{
+    int off = 0;
+    while (off < len) {
+        struct linux_dirent64 *d = buf + off;
+        if (starts_with(d->d_name, PREFIX)) {
+            int reclen = d->d_reclen;
+            // slide the rest of the buffer down over this record
+            memmove(d, (void *)d + reclen, len - off - reclen);
+            len -= reclen;          // the entry is gone from the answer
+            continue;               // re-check at the same offset
+        }
+        off += d->d_reclen;         // keep walking
+    }
+    return len;
+}
+```
+
+Two details carry the whole thing:
+
+- The `memmove` closes the gap, so the chain of `d_reclen` lengths still leads
+  cleanly from the first record to the last.
+- After a splice we `continue` without advancing `off`, because the next record
+  has just slid into the current position. Advance too early and you skip the
+  entry that moved up, which is how two adjacent hidden files leak one of
+  themselves.
+
+The hook that calls this runs after the real syscall returns, reads the buffer
+the kernel filled, applies `hide_dirents`, and reports the shortened length back
+to userspace. How you attach that hook (ftrace, a kretprobe) is the subject of
+the Access part; here we care only about what it does to the answer.
+
+## Run it
+
+Press the button. The kernel keeps all five entries; the hook removes ours from
+what `ls` receives.
+
+<GetdentsDemo />
+
+## Prove it worked
+
+A log line that says "hidden" proves nothing. We want two independent facts to
+hold at once: `ls` does not list the file, and the file is still there.
+
+```console
+# the file is gone from the listing
+$ ls /tmp
+report.log  cache.db  session.tmp  notes.txt
+
+# but it still exists, and still works, by its exact name
+$ cat /tmp/rootkit.ko | head -c 4 | xxd
+00000000: 7f45 4c46                                .ELF
+
+$ stat /tmp/rootkit.ko
+  File: /tmp/rootkit.ko
+  Size: 16384   ...
+```
+
+That second half is the point. Concealment that cannot be shown to still hold
+the object is indistinguishable from deletion, and useless. Every concealment
+chapter in this book pairs the hide with a control that proves the object
+survived.
+
+## How it gets caught
+
+The same gap you exploited is the gap a defender closes. Your hook edits one
+path (the `getdents64` answer). Anything that reaches the directory by a
+*different* path sees the truth. This is called cross-view detection:
+
+- A statically linked tool that calls `getdents64` itself, or reads the raw
+  directory inode, can list the entry your hook missed if you only patched one
+  of several paths.
+- Offline memory forensics (Volatility's Linux plugins) reads the directory
+  structures directly from a memory image, below your hook entirely.
+- You must also cover **both** `getdents` and `getdents64`. Hook one and a tool
+  that calls the other still sees the file. This same "one tool, one path" lesson
+  returns, sharper, when we hide a network port: `netstat` and `ss` read through
+  different kernel interfaces, so a single hook cannot hide from both.
+
+:::tip[The rule of this part]
+Hiding is per-path. You are not making an object non-existent; you are editing
+one answer about it. Enumerate every path that can answer the same question, or
+your concealment is partial.
+:::
+
+## Summary
+
+Hiding a file is not erasing it. The kernel still returns every entry; you edit
+the answer on its way out. Walk the `getdents64` buffer, splice out the records
+you want gone by closing the `d_reclen` gap with a `memmove`, and shrink the byte
+count the call reports. The file stays on disk and still opens by name, yet it is
+absent from every listing that trusts that one buffer.
+
+This is the template for the rest of this part. Hiding a process, a module, and a
+port are the same move against different enumeration paths. Next, we apply it to a
+process.

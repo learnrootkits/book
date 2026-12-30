@@ -1,0 +1,76 @@
+---
+// The reader picks an address and sees the translation. Pages of ten, so it works in the head.
+const maps = { A: { 0: 3, 3: 5, 4: 1, 5: 8 }, B: { 0: 9, 3: 2, 4: 7, 5: 6 } } as Record<string, Record<number, number>>;
+const owner = (f: number) => Object.keys(maps).find((p) => Object.values(maps[p]).includes(f));
+const ten = Array.from({ length: 10 }, (_, i) => i);
+---
+
+<page-lab class="fig lab not-content" data-maps={JSON.stringify(maps)}>
+	<div class="bar-top" role="group" aria-label="Process">
+		<button type="button" class="tab" data-p="A" aria-pressed="true">Process A</button>
+		<button type="button" class="tab" data-p="B" aria-pressed="false">Process B</button>
+	</div>
+	<label class="pick"><span>Address</span><input type="range" min="0" max="99" value="42" /><b class="addr"><i data-page>4</i><i data-pos>2</i></b></label>
+	<div class="scene">
+		<div><h4>Page table of <span data-who>A</span></h4>
+			<div class="table" aria-hidden="true"><span>page</span><span>real page</span>{ten.map((p) => <div class="row" data-row={p}><i>{p}</i><i data-real>{maps.A[p] ?? 'none'}</i></div>)}</div></div>
+		<div><h4>The computer's memory</h4>
+			<div class="mem" aria-hidden="true">{ten.map((f) => <div class="frame" data-frame={f} data-owner={owner(f)}><span>{f}</span>{ten.map((d) => <i>{f}{d}</i>)}</div>)}</div></div>
+	</div>
+	<div class="note"><p aria-live="polite">Address 42 is page 4, position 2. The table says that page 4 is in real page 1, so the real address is 12.</p></div>
+</page-lab>
+
+<script>
+	class PageLab extends HTMLElement {
+		connectedCallback() {
+			const maps = JSON.parse(this.dataset.maps!);
+			const $ = <T extends HTMLElement>(s: string) => this.querySelector<T>(s)!;
+			const range = $<HTMLInputElement>('input'), tabs = [...this.querySelectorAll<HTMLButtonElement>('.tab')];
+			let who = 'A';
+			const draw = () => {
+				const n = range.valueAsNumber, page = Math.floor(n / 10), pos = n % 10, real = maps[who][page];
+				$('[data-page]').textContent = String(page);
+				$('[data-pos]').textContent = String(pos);
+				$('[data-who]').textContent = who;
+				tabs.forEach((t) => t.setAttribute('aria-pressed', String(t.dataset.p === who)));
+				this.querySelectorAll<HTMLElement>('.row').forEach((r, i) => { r.querySelector('[data-real]')!.textContent = maps[who][i] ?? 'none'; r.classList.toggle('now', i === page); r.classList.toggle('none', maps[who][i] === undefined); });
+				this.querySelectorAll<HTMLElement>('.frame').forEach((f, i) => { f.classList.toggle('mine', f.dataset.owner === who); f.classList.toggle('now', i === real); f.querySelectorAll('i').forEach((c, d) => c.classList.toggle('hit', i === real && d === pos)); });
+				this.classList.toggle('refused', real === undefined);
+				$('.note p').textContent = `Address ${n} is page ${page}, position ${pos}. ` + (real === undefined
+					? `The table has no real page for page ${page}, so the processor interrupts the process and runs the kernel.`
+					: `The table says that page ${page} is in real page ${real}, so the real address is ${real * 10 + pos}.`);
+				range.setAttribute('aria-valuetext', `Address ${n}`);
+			};
+			range.addEventListener('input', draw);
+			tabs.forEach((t) => t.addEventListener('click', () => { who = t.dataset.p!; draw(); }));
+			draw();
+		}
+	}
+	customElements.define('page-lab', PageLab);
+</script>
+
+<style>
+	.pick { display: flex; align-items: center; gap: 1rem; padding: 1.25rem 1.25rem 0.5rem; font-weight: 600; color: var(--sl-color-white); }
+	.pick input { flex: 1; min-width: 0; height: 2.5rem; cursor: pointer; }
+	.addr { display: flex; gap: 0.25rem; }
+	.addr i { display: grid; place-items: center; width: 2.4rem; height: 2.8rem; font: 600 1.4rem var(--sl-font-mono); }
+	[data-page] { background: var(--sl-color-white); color: var(--sl-color-black); }
+	[data-pos] { background: var(--red); color: #fff; }
+	.scene { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; padding: 1rem 1.25rem 1.25rem; }
+	h4 { margin: 0 0 0.6rem; font-size: var(--sl-text-sm); font-weight: 600; color: var(--sl-color-white); }
+	.table { display: grid; grid-template-columns: 1fr 1fr; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); text-align: center; }
+	.table > span { font-size: var(--sl-text-xs); line-height: 1.5rem; }
+	.row { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; border: 1px solid transparent; border-top-color: var(--sl-color-gray-5); line-height: 1.55rem; transition: background-color 0.2s; }
+	.row i, .mem i { font-style: normal; }
+	.row.now { border-color: var(--red); background: var(--red); font-weight: 600; color: #fff; }
+	.mem { display: grid; gap: 3px; padding-top: 1.5rem; }
+	.frame { display: grid; grid-template-columns: 1.5rem repeat(10, minmax(0, 1fr)); font-size: 0.6875rem; line-height: 1.45rem; text-align: center; color: var(--sl-color-gray-3); }
+	.frame > span { font-size: var(--sl-text-sm); }
+	.frame i { border: 1px solid var(--line); border-inline-start-width: 0; transition: background-color 0.2s, transform 0.2s; }
+	.frame i:first-of-type { border-inline-start-width: 1px; }
+	.frame:not(.mine) i { border-style: dotted; }
+	.frame.mine i { color: var(--sl-color-white); }
+	.frame.now i { border-color: var(--red); border-block-width: 2px; font-weight: 600; }
+	.frame.now .hit { background: var(--red); color: #fff; font-weight: 700; transform: scale(1.25); }
+	@media (max-width: 40rem) { .scene { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } .mem { padding-top: 0; } }
+</style>

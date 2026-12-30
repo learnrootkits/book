@@ -1,0 +1,67 @@
+---
+// The error page: the address that failed, and the pages whose addresses look most like it.
+import { getCollection } from 'astro:content';
+import { listPages } from '../middleware';
+const about = new Map((await getCollection('docs')).map((d) => [`/${d.id}/`, d.data.description]));
+const pages = listPages(Astro.locals.starlightRoute.sidebar).map((p) => ({ ...p, about: about.get(p.href) ?? '' }));
+const usual = ['/introduction/', '/getting-started/setting-up-a-lab/', '/glossary/'];
+---
+
+<div class="lost not-content">
+	<pre><b>#</b> <i>cat</i> <span class="path">this-page</span>{'\n'}<span class="out">cat: <span class="path">this-page</span>: No such file or directory</span></pre>
+	<p>The page may have moved, or there is a mistake in the address.</p>
+	<h2>Pages that you may be looking for</h2>
+	<ul>
+		{pages.map((p) => (
+			<li hidden={!usual.includes(p.href)} data-href={p.href}><a href={p.href}><strong>{p.label}</strong><span>{p.about.replaceAll("'", '’')}</span></a></li>
+		))}
+	</ul>
+	<button type="button">Search the book</button>
+</div>
+
+<script>
+	const lost = document.querySelector('.lost');
+	if (lost) {
+		const path = decodeURI(location.pathname);
+		for (const p of lost.querySelectorAll('.path')) p.textContent = path;
+
+		// How much two addresses look alike, from 0 to 1: the pairs of letters that they share.
+		const pairs = (s: string) => new Set([...s.toLowerCase()].slice(1).map((c, i) => s[i].toLowerCase() + c));
+		const alike = (a: string, b: string) => {
+			const [x, y] = [pairs(a), pairs(b)];
+			return (2 * [...x].filter((p) => y.has(p)).length) / (x.size + y.size || 1);
+		};
+		const last = (s: string) => s.split('/').filter(Boolean).pop() ?? '';
+		const items = [...lost.querySelectorAll<HTMLLIElement>('li')];
+		const best = items
+			.map((item) => ({ item, score: alike(last(path), last(item.dataset.href!)) }))
+			.filter((p) => p.score > 0.4)
+			.sort((a, b) => b.score - a.score)
+			.slice(0, 3);
+		if (best.length) {
+			for (const item of items) item.hidden = true;
+			for (const { item } of best) { item.hidden = false; item.parentElement!.append(item); }
+		}
+		// After this click has ended, because the search closes on a click outside of it.
+		lost.querySelector('button')!.addEventListener('click', () => setTimeout(() => document.querySelector<HTMLButtonElement>('button[data-open-modal]')?.click()));
+	}
+</script>
+
+<style>
+	.lost { max-width: 46rem; }
+	pre { margin: 0; padding: 1.1rem 1.25rem; border: 1px solid var(--line); font: 1rem/1.9 var(--sl-font-mono); color: var(--sl-color-white); white-space: pre-wrap; overflow-wrap: anywhere; }
+	b { font-weight: 600; color: var(--sl-color-accent); }
+	i { font-style: normal; color: var(--t-prog); }
+	.out { color: var(--sl-color-gray-3); }
+	p { margin: 1.25rem 0 0; line-height: 1.7; color: var(--sl-color-gray-2); }
+	h2 { margin: 2.5rem 0 1rem; color: var(--sl-color-white); }
+	ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); overflow: hidden; }
+	li { margin: 0; box-shadow: 0 -1px var(--sl-color-gray-5); }
+	li a { display: block; padding: 0.9rem 1.25rem; line-height: 1.6; text-decoration: none; }
+	li a:hover strong { text-decoration: underline; text-underline-offset: 0.2em; }
+	li strong { display: block; font-weight: 600; color: var(--sl-color-text-accent); }
+	li span { color: var(--sl-color-gray-2); }
+	button { margin-top: 1.25rem; padding: 0.6rem 1.2rem; border: 0; background: var(--sl-color-white); font: 700 1rem/1.5 var(--sl-font); color: var(--sl-color-black); cursor: pointer; }
+	button:hover { background: var(--red); color: #fff; }
+	li a:focus-visible { outline-offset: -3px; }
+</style>

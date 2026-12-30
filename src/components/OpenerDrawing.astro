@@ -1,0 +1,13 @@
+---
+// The parts of one version of an opener. See openers.ts.
+import Box from './Box.astro';
+import type { Drawing } from './openers';
+interface Props { of: string; drawing: Drawing }
+const { of, drawing: { boxes, wires, crosses, notes } } = Astro.props;
+const arrow = `url(#open-${of}-arrow)`;
+---
+
+{boxes.map(([x, y, w, h, name, sub, kind]) => <Box {...{ x, y, w, h, name, sub, kind }} />)}
+{wires?.map((d) => <path class="wire" d={d} marker-end={arrow} />)}
+{crosses?.map(([x, y]) => <path class="no" d={`M${x - 8},${y - 8} l16,16 M${x + 8},${y - 8} l-16,16`} />)}
+{notes?.map(([x, y, t, c = 'mid']) => <text class:list={[c, { code: t.startsWith('`') }]} x={x} y={y}>{t.replaceAll('`', '')}</text>)}

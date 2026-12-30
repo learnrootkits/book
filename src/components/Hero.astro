@@ -1,0 +1,55 @@
+---
+// The top of the home page: what the book is, next to its parts.
+import Shelf from './Shelf.astro';
+const { title, hero } = Astro.locals.starlightRoute.entry.data;
+---
+
+<div class="home">
+	<div class="lead">
+		<h1 id="_top" data-page-title>{title}</h1>
+		<p class="tagline">{hero?.tagline}</p>
+		<p>Free to read. You write the code in C and run it in a virtual machine.</p>
+		<nav class="start" aria-label="Start">{hero?.actions?.map((a) => <a href={a.link} class={a.variant ?? 'primary'}>{a.text}</a>)}</nav>
+		<script is:inline>
+			// PageTitle.astro remembers the last page, only in this browser. Runs here, so that the button never changes in view.
+			try {
+				const { path, place } = JSON.parse(localStorage.getItem('place'));
+				const start = document.querySelector('.start a');
+				if (path.startsWith('/')) { start.pathname = path; start.textContent = `Continue: ${place}`; }
+			} catch {}
+		</script>
+	</div>
+	<Shelf />
+	<footer>
+		<p>Only use these techniques on computers that you own or have permission to test.</p>
+		<p>Text: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Code: <a href="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html">GPL 2 or later</a>.</p>
+	</footer>
+</div>
+
+<style>
+	.home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3rem; padding-block: clamp(0.5rem, 4vh, 3rem) 0; }
+	h1 { max-width: min-content; margin: 0; font-size: clamp(3.25rem, min(7.2vw, 11.5vh), 6.5rem); font-weight: 800; line-height: 0.93; letter-spacing: -0.04em; color: var(--sl-color-white); }
+	.lead p { max-width: 30rem; margin: 1.25rem 0 0; line-height: 1.65; color: var(--sl-color-gray-3); }
+	.lead .tagline { max-width: 26rem; margin-top: 2rem; font-size: clamp(1.375rem, 2vw, 1.75rem); line-height: 1.32; color: var(--sl-color-white); text-wrap: pretty; }
+	nav { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; }
+	nav a { padding: 0.8rem 1.6rem; box-shadow: inset 0 0 0 3px currentColor; font-weight: 700; line-height: 1.5; color: var(--sl-color-white); text-decoration: none; }
+	nav a:hover { background: var(--sl-color-white); color: var(--sl-color-black); }
+	nav .primary { background: var(--sl-color-white); box-shadow: none; color: var(--sl-color-black); }
+	nav .primary:hover { background: var(--red); color: #fff; }
+	nav a:focus-visible { outline: 3px solid var(--sl-color-white); outline-offset: 3px; }
+	footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 2rem; font-size: 0.9375rem; line-height: 1.6; color: var(--sl-color-gray-3); }
+	footer p { margin: 0; }
+	footer a { color: inherit; text-underline-offset: 0.2em; }
+	footer a:hover { color: var(--sl-color-accent); }
+	@media (min-width: 48rem) { footer { grid-column: 1 / -1; } .home { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); gap: clamp(1rem, 4vh, 3rem) clamp(2rem, 4vw, 3.5rem); align-items: center; } }
+	@media (min-width: 48rem) and (max-height: 50rem) { .lead .tagline { margin-top: 1.25rem; font-size: 1.375rem; } .lead p { margin-top: 0.75rem; } nav { margin-top: 1.25rem; } }
+	/* A phone shows the title on one line and the main button only, so that the shelf is on the first screen. */
+	@media (max-width: 42rem) {
+		.home { gap: 1rem; padding-block: 0; }
+		h1 { max-width: none; font-size: min(12vw, 5rem); white-space: nowrap; }
+		.lead .tagline { margin-top: 1rem; font-size: 1.25rem; }
+		.lead .tagline + p, nav .secondary { display: none; }
+		nav { margin-top: 1.25rem; }
+		nav a { flex: 1 1 100%; text-align: center; }
+	}
+</style>

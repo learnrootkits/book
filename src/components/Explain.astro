@@ -1,0 +1,36 @@
+---
+// An optional, closed explanation of a listing: one row for each part, in the order of the listing.
+// In `code`, the text between ` ` is the part to look at. In `text`, it's shown as code.
+import Fold from './Fold.astro';
+import { icons } from './icons';
+interface Row { icon: keyof typeof icons; title: string; code: string; text: string }
+interface Props { title: string; rows: Row[] }
+const { title, rows } = Astro.props;
+const typo = (s: string) => s.replaceAll("'", '’');
+---
+
+<Fold title={title}>
+	<ul>
+		{rows.map((r) => (
+			<li>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[r.icon]} /></svg>
+				<div>
+					<strong>{typo(r.title)}</strong>
+					<p>{r.text.split('`').map((s, i) => (i % 2 ? <code>{s}</code> : typo(s)))}</p>
+					<pre>{r.code.split('`').map((s, i) => (i % 2 ? <mark>{s}</mark> : s))}</pre>
+				</div>
+			</li>
+		))}
+	</ul>
+</Fold>
+
+<style>
+	svg { flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: var(--sl-color-white); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+	ul { list-style: none; margin: 0; padding: 0; }
+	li { display: flex; gap: 1rem; margin: 0; padding: 1.125rem 1.25rem; border-top: 1px solid var(--line); }
+	li > div { flex: 1; min-width: 0; }
+	strong { font-size: 1.0625rem; font-weight: 600; line-height: 1.4; color: var(--sl-color-white); }
+	p { margin: 0.2rem 0 0; line-height: 1.65; color: var(--sl-color-gray-2); }
+	pre { margin: 0.65rem 0 0; padding: 0; font: var(--sl-text-sm)/1.7 var(--sl-font-mono); color: var(--sl-color-gray-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+	mark { background: none; font-weight: 600; color: var(--sl-color-accent); text-decoration: underline 1px; text-underline-offset: 0.25em; }
+</style>

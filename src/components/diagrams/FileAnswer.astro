@@ -1,0 +1,51 @@
+---
+// Based on "Generate a virtual file" in ../../rootkitlings/exercises/L03-proc-status.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#file-answer-arrow)';
+---
+
+<Steps
+	slug="file-answer"
+	title="Two files that cat reads in the same way"
+	desc="For /etc/hostname, the kernel gets the text ubuntu from the disk and gives it to cat. For /proc/rklings, the kernel calls rk_show in our module, which reads the state from the kernel's memory and writes the text active=0. The disk isn't used."
+	height={312}
+	phone={486}
+	tabs={['A file on the disk', 'A file of our module']}
+	steps={[
+		["The text was stored before", "The kernel finds the file on the disk, and gives its contents to `cat`. The text stays the same until a program writes to the file."],
+		["The text is written now", "`cat` asks in the same way, but this file is connected to `rk_show`. The function looks at the state and writes the text for this one read."],
+	]}
+>
+	<rect class="node" x="24" y="24" width="672" height="60" /><text class="name end" x="676" y="60">Program</text>
+	<text class="code name" data-now data-at="1" x="44" y="60"># cat /etc/hostname</text><text class="code name" data-now data-at="2" x="44" y="60"># cat /proc/rklings</text>
+	<rect class="zone" x="24" y="136" width="456" height="152" /><text class="name end" x="460" y="164">Kernel</text>
+	<rect class="zone" x="520" y="136" width="176" height="152" /><text class="name end" x="676" y="164">Disk</text>
+	<path class="wire" data-at="1 2" d="M64,84 V178" marker-end={arrow} /><text x="76" y="116">asks for the contents</text>
+	<text class="code name" data-at="1" x="280" y="116">ubuntu</text><text class="code name" data-at="2" x="280" y="116">active=0</text>
+	<g data-at="1"><rect class="node" x="44" y="184" width="236" height="80" /><text class="name mid" x="162" y="218">File system</text><text class="mid" x="162" y="242">finds the file on the disk</text>
+		<rect class="data" x="540" y="184" width="136" height="80" /><text class="code name mid" x="608" y="218">ubuntu</text><text class="mid" x="608" y="242">stored here</text>
+		<path class="wire" data-then d="M540,224 H286" marker-end={arrow} /></g>
+	<g data-at="2"><rect class="focal" x="44" y="184" width="236" height="80" /><text class="code name mid" x="162" y="218">rk_show</text><text class="mid" x="162" y="242">writes the text</text>
+		<rect class="node" x="340" y="184" width="120" height="80" /><text class="name mid" x="400" y="218">State</text><text class="code mid" x="400" y="242">active</text>
+		<path class="wire" data-then d="M340,224 H286" marker-end={arrow} /><text class="mid" x="608" y="229">not used</text></g>
+	<path class="wire" data-then data-at="1 2" d="M264,184 V90" marker-end={arrow} />
+
+	<Fragment slot="phone">
+		<rect class="node" x="12" y="12" width="336" height="56" />
+		<text class="name end" x="332" y="46">Program</text>
+		<text class="code name" data-now data-at="1" x="28" y="46"># cat /etc/hostname</text>
+		<text class="code name" data-now data-at="2" x="28" y="46"># cat /proc/rklings</text>
+		<rect class="zone" x="4" y="136" width="352" height="226" />
+		<text class="name" x="84" y="162">Kernel</text>
+		<rect class="zone" x="4" y="378" width="352" height="100" />
+		<text class="name" x="20" y="404">Disk</text>
+		<path class="wire" data-at="1 2" d="M60,68 V172" marker-end={arrow} />
+		<text x="72" y="98">asks for the contents</text>
+		<text class="code name end" data-at="1" x="288" y="124">ubuntu</text>
+		<text class="code name end" data-at="2" x="288" y="124">active=0</text>
+		<g data-at="1"><Box x={20} y={178} w={320} h={64} name="File system" sub="finds the file on the disk" /><Box x={92} y={394} w={248} h={68} name="`ubuntu" sub="stored here" kind="data" /><path class="wire" data-then d="M216,394 V248" marker-end={arrow} /></g>
+		<g data-at="2"><Box x={20} y={178} w={320} h={64} name="`rk_show" sub="writes the text" kind="focal" /><Box x={92} y={286} w={248} h={60} name="State" sub="`active" /><path class="wire" data-then d="M216,286 V248" marker-end={arrow} /><text class="mid" x="216" y="433">not used</text></g>
+		<path class="wire" data-then data-at="1 2" d="M300,178 V74" marker-end={arrow} />
+	</Fragment>
+</Steps>

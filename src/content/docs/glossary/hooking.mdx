@@ -1,0 +1,221 @@
+---
+title: Hooking
+description: Making your own code run when a program or the kernel calls a function that isn't yours.
+kind: Technique
+also: Intercepting a function
+attack: [T1014]
+words: [hooking, hooks, hooked, hook]
+prev: false
+next: false
+---
+
+import Call from '../../../components/Call.astro';
+import HookPlaces from '../../../components/diagrams/HookPlaces.astro';
+import Opener from '../../../components/Opener.astro';
+
+A function is code at some address in memory. To call it, the processor goes to that address and runs what it finds there.
+
+<Opener of="hooking" />
+
+The processor doesn't check whose code that is, so if you can change what it finds, you can make it run your code. We'll do this to an ordinary program first, and then inside the kernel.
+
+## A program that you can't change
+
+This program rolls a die five times. On your own computer, write it in `code/programs` (create the folder if you don't have it):
+
+```c title="dice.c"
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+int main(void)
+{
+	srand(time(NULL));
+	for (int i = 0; i < 5; i++)
+		printf("%d ", rand() % 6 + 1);
+	printf("\n");
+	return 0;
+}
+```
+
+```console
+# cd /root/code/programs
+# gcc -o dice dice.c
+# ./dice
+3 6 2 5 2
+```
+
+Now pretend that someone else gave you `dice`. You can run it, but you can't edit it. How do you make it roll only sixes?
+
+The program asks `rand` for each number, and `rand` isn't part of the program. It's in the C library. So leave the program alone, and write another `rand`:
+
+```c title="six.c"
+int rand(void)
+{
+	return 5;
+}
+```
+
+Build it as a library. `-shared` makes a library instead of a program, and `-fPIC` makes code that works at any address. Then ask for it to be loaded before all the others:
+
+<Call
+	kind="Environment variable"
+	name="LD_PRELOAD"
+	does="Names a library that is loaded before all the others."
+	code={'LD_PRELOAD=`./six.so` `./dice`'}
+	args={[
+		{ name: 'library', text: 'The file with our own `rand`.' },
+		{ name: 'program', text: 'The program to run. The variable only applies to this one.' },
+	]}
+/>
+
+```console
+# gcc -shared -fPIC -o six.so six.c
+# LD_PRELOAD=./six.so ./dice
+6 6 6 6 6
+```
+
+`dice` is still the same file and still calls `rand`, but now your function answers. This is a hook.
+
+## Change the address
+
+`dice` doesn't contain the code of `rand`. It has a table with an entry for its address:
+
+```console
+# objdump -R dice | grep -w rand
+0000000000003fd0 R_X86_64_JUMP_SLOT  rand@GLIBC_2.2.5
+```
+
+The *loader*, a program that comes with the C library, searches the libraries for that name and stores the address in the entry. It takes the first `rand` that it finds, and you can watch it choose yours:
+
+```console
+# LD_DEBUG=bindings LD_PRELOAD=./six.so ./dice 2>&1 | grep -w rand
+      1560:	binding file ./dice [0] to ./six.so [0]: normal symbol `rand' [GLIBC_2.2.5]
+```
+
+## Change the code
+
+Build the program again, but let the compiler copy `rand` into it:
+
+```console
+# gcc -static -o dice-static dice.c
+# LD_PRELOAD=./six.so ./dice-static
+1 3 5 3 5
+```
+
+The hook doesn't work anymore, because the call goes straight to the function and there is no address to replace. So replace the code of the function. `gdb` can do that while the program runs. Install it with `apt install gdb`, and write these commands:
+
+```text title="six.gdb" {4}
+break main
+run
+x/2i rand
+set var {unsigned char[6]}rand = {0xb8, 5, 0, 0, 0, 0xc3}
+x/2i rand
+continue
+```
+
+The six bytes are `six.c` as machine code: put 5 in the register for the return value, and return. `x/2i` shows the first two instructions, before and after. We've left out the other messages of `gdb`:
+
+```console {4-5}
+# gdb -q -batch -x six.gdb ./dice-static
+   0x404dd0 <rand>:	endbr64
+   0x404dd4 <rand+4>:	push   %rbp
+   0x404dd0 <rand>:	mov    $0x5,%eax
+   0x404dd5 <rand+5>:	ret
+6 6 6 6 6
+```
+
+These are the two places for a hook:
+
+<HookPlaces />
+
+## Make the kernel lie
+
+When a program makes the system call `mkdir`, the kernel runs its function `__x64_sys_mkdir`. We'll change its answer with a *kretprobe*, a tool of the kernel that runs our code when a function returns.
+
+On your own computer, create the folder `code/lie`, copy the `Makefile` of `hello` from [Your first module](/getting-started/first-module/) into it, and change `hello.o` to `lie.o`. Then write `lie.c`:
+
+```c title="lie.c" {10-11}
+#include <linux/kprobes.h>
+#include <linux/module.h>
+#include <linux/ptrace.h>
+
+static int on_return(struct kretprobe_instance *ri, struct pt_regs *regs)
+{
+	long answer = regs_return_value(regs);
+
+	pr_info("lie: the kernel answered %ld\n", answer);
+	if (answer == -ENOENT)
+		regs_set_return_value(regs, 0);
+	return 0;
+}
+
+static struct kretprobe probe = {
+	.kp.symbol_name = "__x64_sys_mkdir",
+	.handler = on_return,
+};
+
+static int __init lie_init(void)
+{
+	return register_kretprobe(&probe);
+}
+
+static void __exit lie_exit(void)
+{
+	unregister_kretprobe(&probe);
+}
+
+module_init(lie_init);
+module_exit(lie_exit);
+MODULE_LICENSE("GPL");
+```
+
+`-ENOENT` is the number -2, and means that a folder in the path doesn't exist. The handler replaces it with 0, which means success.
+
+Build the module. Before you load it, ask for a folder inside `none`, which doesn't exist:
+
+```console
+# cd /root/code/lie
+# make
+# cd /root
+# mkdir none/new
+mkdir: No such file or directory
+```
+
+Load the module and ask again:
+
+```console
+# insmod code/lie/lie.ko
+# mkdir none/new
+# echo $?
+0
+# ls none
+ls: cannot access 'none': No such file or directory
+# dmesg | tail -n 1
+[   37.557145] lie: the kernel answered -2
+```
+
+`mkdir` reports success, although there is no folder. The kernel gave the correct answer, and our hook changed it on the way back.
+
+A kretprobe uses both kinds of hook. It changes the code at the start of the function, and from there it replaces the address that the function returns to.
+
+A rootkit hides a file in the same way: it hooks the function that lists a folder, and removes a name from the answer. You can write that hook in Rootkitlings, in exercise [L11](https://rootkitlings.com/dirent-filter/).
+
+## Catch it
+
+The kernel puts these probes in place with *ftrace*, which lists the functions that it has changed:
+
+```console
+# grep mkdir /sys/kernel/tracing/enabled_functions
+__x64_sys_mkdir (1) R         	tramp: 0xffffffffc0b6f000 (kprobe_ftrace_handler+0x0/0x1e0) ->kprobe_ftrace_handler+0x0/0x1e0
+# rmmod lie
+# grep mkdir /sys/kernel/tracing/enabled_functions
+```
+
+After `rmmod`, the function is no longer in the list. A hook in the middle of a function never appears there, and [Kprobe](/glossary/kprobe/) shows how to find one.
+
+## Further reading
+
+- Elastic Security Labs, [Hooked on Linux](https://www.elastic.co/security-labs/linux-rootkits-1-hooked-on-linux), compares the hooks of current rootkits.
+- Rafał Cieślak, [Dynamic linker tricks](https://rafalcieslak.wordpress.com/2013/04/02/dynamic-linker-tricks-using-ld_preload-to-cheat-inject-features-and-investigate-programs/), replaces `rand` in the same way as our dice, and then goes further.
+- MITRE ATT&CK: [T1014](https://attack.mitre.org/techniques/T1014/) for hooks in the kernel, and [T1574.006](https://attack.mitre.org/techniques/T1574/006/) for libraries that are loaded first.

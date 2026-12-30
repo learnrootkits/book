@@ -1,0 +1,22 @@
+---
+// A box that stays closed until the reader needs it. `note` is shown at the end of its title.
+interface Props { title: string; note?: string }
+const { title, note } = Astro.props;
+---
+
+<details class="not-content">
+	<summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>{title.replaceAll("'", '’')}{note && <span>{note}</span>}</summary>
+	<slot />
+</details>
+
+<style>
+	details { margin: 1.75rem 0; padding: 0; border: 1px solid var(--line); overflow: hidden; }
+	summary { display: flex; align-items: center; gap: 0.75rem; padding: 0.875rem 1.25rem; font-weight: 600; color: var(--sl-color-white); cursor: pointer; list-style: none; }
+	summary::-webkit-details-marker { display: none; }
+	summary:hover { color: var(--sl-color-accent); }
+	summary:focus-visible { outline-offset: -3px; }
+	summary span { margin-inline-start: auto; font-family: var(--sl-font-mono); font-size: var(--sl-text-sm); font-weight: 400; color: var(--sl-color-gray-3); }
+	svg { flex: none; width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
+	[open] > summary svg { transform: rotate(90deg); }
+	@media (prefers-reduced-motion: reduce) { svg { transition: none; } }
+</style>

@@ -1,0 +1,86 @@
+---
+title: Processes
+description: Hide a running program from ps with a bind mount, without any kernel code.
+---
+
+import Call from '../../../../components/Call.astro';
+import Next from '../../../../components/Next.astro';
+import Video from '../../../../components/Video.astro';
+import Opener from '../../../../components/Opener.astro';
+
+A program on the disk does nothing by itself. Once the kernel has copied it into memory and started it, it's called a *process*.
+
+<Opener of="processes" />
+
+The kernel gives each process a number, the *process ID* or *PID*. Start `sleep`, a program that only waits, and list the processes of your terminal:
+
+```console
+# sleep 1000 &
+[1] 1395
+# ps
+    PID TTY          TIME CMD
+   1364 ttyS0    00:00:00 bash
+   1395 ttyS0    00:00:00 sleep
+   1399 ttyS0    00:00:00 ps
+```
+
+`sleep` is process 1395 here. Your numbers will be different.
+
+## Where ps gets its list
+
+`ps` can't look into the kernel's memory. It lists the folder `/proc`, in which the kernel shows one folder for each process, named after its PID.
+
+So if the folder of a process can't be read, `ps` doesn't know about the process. We can cause that without any kernel code.
+
+One command is enough:
+
+<Call
+	kind="Command"
+	name="mount"
+	does="Attaches a file system to a folder. With `--bind`, it puts one folder on top of another."
+	code={'mount `--bind` `/tmp/empty` `/proc/$!`'}
+	args={[
+		{ name: 'option', text: 'Uses a folder that already exists, instead of a disk.' },
+		{ name: 'source', text: 'The folder that will be visible. Ours is empty.' },
+		{ name: 'mount point', text: 'The folder that will be covered. The shell replaces `$!` with the PID of the last program that you started in the background.' },
+	]}
+	undo="umount /proc/$!"
+/>
+
+Create the empty folder, and put it on top of the folder of `sleep`:
+
+```console
+# mkdir /tmp/empty
+# mount --bind /tmp/empty /proc/$!
+# ps
+    PID TTY          TIME CMD
+   1364 ttyS0    00:00:00 bash
+   1411 ttyS0    00:00:00 ps
+```
+
+`sleep` is still running, but `ps` doesn't show it anymore.
+
+This is called a *bind mount*, and attackers use it too. MITRE ATT&CK lists the technique as [T1564.013](https://attack.mitre.org/techniques/T1564/013/), with the KV botnet, which infected office routers, as an example.
+
+Undo it, and end the process:
+
+```console
+# umount /proc/$!
+# kill $!
+```
+
+## Further reading
+
+<Video id="gq6g31usk0k" title="CPU Scheduling Explained" author="Ryan Baker" length="19:18">
+
+How hundreds of processes share a few processor cores, and how the kernel chooses the next one.
+
+</Video>
+
+- Kaiwan N. Billimoria, *Linux Kernel Programming*, 2nd edition, chapter 10, explains how the kernel tracks each process and gives it a PID.
+
+<Next question="ps was fooled. Is there another way to find the process?" href="/foundations/meet-the-kernel/catching-a-hidden-process/" page="1.5 Catching a hidden process">
+
+We hid `sleep` by covering the folder that `ps` reads. A defender who suspects that would try to reach the process in a way that doesn't go through `/proc`.
+
+</Next>

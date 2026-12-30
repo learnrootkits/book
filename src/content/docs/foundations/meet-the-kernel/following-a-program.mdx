@@ -1,0 +1,150 @@
+---
+title: Following a program
+description: Follow a program that reads a file, then find the question that ls asks.
+---
+
+import Call from '../../../../components/Call.astro';
+import Video from '../../../../components/Video.astro';
+import Next from '../../../../components/Next.astro';
+import SyscallWalk from '../../../../components/SyscallWalk.astro';
+import Opener from '../../../../components/Opener.astro';
+
+A program that reads a file makes several requests to the kernel. We'll follow them one by one, and then use the same method on `ls`.
+
+<Opener of="following-a-program" />
+
+The following program prints a file, like a small version of `cat`.
+
+To keep it short, it doesn't check for errors and only reads the first 64 bytes:
+
+```c title="show.c"
+#include <fcntl.h>
+#include <unistd.h>
+
+int main(int argc, char **argv)
+{
+	char text[64];
+
+	int file = open(argv[1], O_RDONLY);
+	int size = read(file, text, sizeof(text));
+	write(1, text, size);
+	close(file);
+	return 0;
+}
+```
+
+```console
+# gcc -o show show.c
+# ./show /etc/hostname
+ubuntu
+```
+
+The file contains the name of the computer, so yours will print something else.
+
+The second of its four requests asks the kernel for data:
+
+<Call
+	kind="System call"
+	name="read"
+	does="Copies the next bytes of an open file into the memory of the program."
+	header="unistd.h"
+	code={'int size = read(`file`, `text`, `sizeof(text)`);'}
+	args={[
+		{ name: 'file descriptor', text: 'The number of the open file. We got it from `open`.' },
+		{ name: 'buffer', text: 'The address where the kernel puts the bytes.' },
+		{ name: 'size', text: 'The size of the buffer. The kernel never copies more bytes than this.' },
+	]}
+	returns="The number of bytes that were copied, or -1 if there was an error."
+	source={{
+		snippet: 'read',
+		note: 'This is where the request arrives in the kernel. `vfs_read` does the work, and a rootkit can hook it to change what programs read.',
+		mark: ['vfs_read(fd_file(f), buf, count, ppos)'],
+	}}
+/>
+
+Move the slider to follow the program into the kernel and back:
+
+<SyscallWalk />
+
+For each step in ring 0, the figure lists the main kernel functions that ran. You don't need to know them yet, but functions like these are what a rootkit changes later in the book.
+
+## The same four requests in strace
+
+Run `strace` on the program. We've left out the calls that every program makes when it starts and ends:
+
+```console
+# strace ./show /etc/hostname > /dev/null
+openat(AT_FDCWD, "/etc/hostname", O_RDONLY) = 3
+read(3, "ubuntu\n", 64)                 = 7
+write(1, "ubuntu\n", 7)                 = 7
+close(3)                                = 0
+```
+
+`strace` completes a line when the call returns, so each line ends with the kernel's answer.
+
+`openat` is the system call that the `open` function uses. `AT_FDCWD` only means that a name without a folder is looked up in the current one. The answer, 3, is the *file descriptor*, the number that the kernel gave to the open file.
+
+Look at `read` again. The line contains `ubuntu` because the kernel has just put it in the program's memory. If the kernel had answered with different bytes, the program would have printed those instead, without noticing.
+
+## The question that ls asks
+
+Now use `strace` on a program that we didn't write. Create a folder with three files, and list it:
+
+```console
+# mkdir /root/demo
+# cd /root/demo
+# touch notes.txt photos secret
+# strace -e trace=getdents64 ls
+getdents64(3, 0x5db210b94660 /* 5 entries */, 32768) = 144
+getdents64(3, 0x5db210b94660 /* 0 entries */, 32768) = 0
+notes.txt  photos  secret
++++ exited with 0 +++
+```
+
+`getdents64` means *get directory entries*. The program asks for the names in a folder, and the kernel writes them into its memory. The first answer is the number of bytes that it wrote. The second is 0, which means that there are no more names.
+
+With `-v`, `strace` also shows what the kernel wrote. It prints to the error output, so `2>&1` is needed to pass the text on to `grep`, which keeps only the names:
+
+```console
+# strace -v -e trace=getdents64 ls 2>&1 | grep -o 'd_name="[^"]*"'
+d_name="notes.txt"
+d_name="secret"
+d_name=".."
+d_name="photos"
+d_name="."
+```
+
+This list is all that `ls` knows about the folder. The two extra entries are the folder itself (`.`) and the one above it (`..`).
+
+If a rootkit removes `secret` from the list before `ls` receives it, `ls` prints two files. Other tools ask the same question:
+
+```console
+# strace -e trace=getdents64 find
+.
+getdents64(4, 0x5a8feb784390 /* 5 entries */, 32768) = 144
+getdents64(4, 0x5a8feb784390 /* 0 entries */, 32768) = 0
+./notes.txt
+./secret
+./photos
++++ exited with 0 +++
+```
+
+`ps` uses it too, to list `/proc`. So one change to the answer of `getdents64` hides a name from all of them.
+
+It doesn't hide the name from a program that opens the file directly, because `openat` is another question. This is why hidden files can still be opened, and why a defender should ask in more than one way.
+
+## Further reading
+
+<Video id="qdS8rxVYFJk" title="The Filesystem is Awesome" author="Ryan Baker" length="26:36">
+
+How a name such as /etc/hostname leads to a file, and what a folder really contains.
+
+</Video>
+
+- The manual page for [strace](https://man7.org/linux/man-pages/man1/strace.1.html).
+
+<Next question="What protects the kernel from its own code?" href="/foundations/meet-the-kernel/inside-the-kernel/" page="1.10 Inside the kernel">
+
+To change these answers, our rootkit has to be inside the kernel. So far, we've only seen what keeps ordinary programs out.
+
+</Next>

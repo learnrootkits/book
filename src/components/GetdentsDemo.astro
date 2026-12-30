@@ -1,0 +1,72 @@
+---
+// A runnable visualization of the getdents concealment trick.
+// It is not a real kernel: it is a faithful picture of what the hook does to
+// the answer userspace receives. Press "Run the hook" to apply the filter.
+---
+
+<div class="gd not-content" data-gd>
+	<div class="gd-bar">
+		<span class="gd-title">getdents64 return filter</span>
+		<button class="gd-run" type="button" data-run>Run the hook</button>
+	</div>
+	<div class="gd-panes">
+		<div class="gd-pane" data-user>
+			<div class="gd-h">what <code>ls</code> reports <b data-count>5</b></div>
+			<ul class="gd-list">
+				<li>report.log</li>
+				<li>cache.db</li>
+				<li class="gd-flag" data-hidden>rootkit.ko</li>
+				<li>session.tmp</li>
+				<li>notes.txt</li>
+			</ul>
+		</div>
+		<div class="gd-pane">
+			<div class="gd-h">what the kernel holds <b>5</b></div>
+			<ul class="gd-list">
+				<li>report.log</li>
+				<li>cache.db</li>
+				<li class="gd-flag">rootkit.ko</li>
+				<li>session.tmp</li>
+				<li>notes.txt</li>
+			</ul>
+		</div>
+	</div>
+	<p class="gd-note">
+		The file is never moved or deleted. The kernel still returns all five
+		entries. The hook only edits the buffer on its way out to userspace.
+	</p>
+</div>
+
+<style>
+	.gd { margin: 1.5rem 0; border: 1px solid var(--line); }
+	.gd-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; padding: 0.6rem 1rem; border-bottom: 1px solid var(--line); }
+	.gd-title, .gd-h, .gd-list { font-family: var(--sl-font-mono); font-size: var(--sl-text-sm); }
+	.gd-run { min-height: 2.5rem; padding: 0.35rem 1rem; border: 0; background: var(--sl-color-white); font-weight: 700; color: var(--sl-color-black); cursor: pointer; }
+	.gd-run:hover { background: var(--red); color: #fff; }
+	.gd-panes { display: grid; grid-template-columns: 1fr 1fr; }
+	.gd-pane { padding: 0.9rem 1rem; }
+	.gd-pane + .gd-pane { border-inline-start: 1px solid var(--line); }
+	.gd-h { margin-bottom: 0.7rem; }
+	.gd-list { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
+	.gd-list li { max-height: 2.4rem; margin: 0; padding: 0.35rem 0.55rem; border: 1px solid var(--line); overflow: hidden; transition: opacity 0.45s, max-height 0.45s, padding 0.45s, margin 0.45s; }
+	.gd-list .gd-flag { border-color: var(--red); background: var(--red); color: #fff; }
+	.gd.ran [data-user] [data-hidden] { max-height: 0; margin-top: -0.3rem; padding-block: 0; border-width: 0; opacity: 0; }
+	.gd-note { margin: 0; padding: 0.75rem 1rem; border-top: 1px solid var(--line); font-size: var(--sl-text-sm); }
+	@media (max-width: 40rem) { .gd-panes { grid-template-columns: 1fr; } .gd-pane + .gd-pane { border: 0; border-top: 1px solid var(--line); } }
+	@media (prefers-reduced-motion: reduce) { .gd-list li { transition: none; } }
+</style>
+
+<script>
+	document.querySelectorAll('[data-gd]').forEach((gd) => {
+		const btn = gd.querySelector('[data-run]');
+		const count = gd.querySelector('[data-user] [data-count]');
+		if (!btn || !count) return;
+		let ran = false;
+		btn.addEventListener('click', () => {
+			ran = !ran;
+			gd.classList.toggle('ran', ran);
+			count.textContent = ran ? '4' : '5';
+			btn.textContent = ran ? 'Reset' : 'Run the hook';
+		});
+	});
+</script>

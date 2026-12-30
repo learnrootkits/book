@@ -1,0 +1,164 @@
+---
+title: Catching it
+description: Catch the rootkit you just built by two traces it leaves, an unsigned module and a hooked function.
+---
+
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+The rootkit from [Giving yourself root](/foundations/first-kernel-module/giving-yourself-root/) does nothing to hide itself. A defender who suspects this machine can find it without ever seeing the folder `rklings.e`.
+
+<Opener of="what-it-leaves-behind" />
+
+The traces that give it away are called *artifacts*. We'll collect the commands that find them in one script, `check.sh`. A check asks one yes or no question about the machine, and prints a line only when the answer is yes. No output means no.
+
+Restart the virtual machine first. `watch` has already left the same traces, and we only want to see those of the rootkit:
+
+```console
+# reboot
+```
+
+Then build and load the rootkit from the last page:
+
+```console
+# cd /root/code/rklings
+# make
+# insmod ./rklings.ko
+```
+
+## An unsigned module
+
+`lsmod` lists about 70 modules, and reading all of them takes time. But the kernel marks every module that doesn't come with the system, and calls this mark *taint*. We can ask for the marks only:
+
+```console
+# grep . /sys/module/*/taint
+/sys/module/rklings/taint:OE
+```
+
+Only our module has one. The letters say why:
+
+| Letter | Meaning |
+| ------ | ------- |
+| `O`    | *Out-of-tree*: the module doesn't come from the Linux project |
+| `E`    | It has no valid signature |
+
+Some graphics drivers carry the same mark, so it doesn't prove an attack, but it shortens the list to a few names.
+
+This is the first question for `check.sh`. On your own computer, write it in `code/check.sh`:
+
+```bash title="check.sh"
+# Every line that this script prints is a finding.
+
+# Is a module loaded that Ubuntu didn't sign?
+grep -l E /sys/module/*/taint | sed 's/^/unsigned module: /'
+```
+
+`grep -l` prints only the name of each file that contains an `E`, and `sed` turns that name into a finding.
+
+## A function that was hooked
+
+The rootkit hooks `__x64_sys_mkdir` with a kprobe. The kprobe uses a part of the kernel named *ftrace* to redirect the function, and ftrace keeps its own record of the functions it touches.
+
+One file lists the functions that are hooked right now:
+
+```console
+# grep mkdir /sys/kernel/tracing/enabled_functions
+__x64_sys_mkdir (1) R         	tramp: 0xffffffffc0bb6000 (kprobe_ftrace_handler+0x0/0x1e0) ->kprobe_ftrace_handler+0x0/0x1e0
+```
+
+The first word is the hooked function. A probe on the function that creates folders is unusual, so it's worth a second look.
+
+A second file, `touched_functions`, lists every function that ftrace has hooked since the machine started, even when the hook is already gone. This is the stronger question, because it still answers yes after the rootkit is removed. Add it to `check.sh`:
+
+```bash title="check.sh" ins={6-7}
+# Every line that this script prints is a finding.
+
+# Is a module loaded that Ubuntu didn't sign?
+grep -l E /sys/module/*/taint | sed 's/^/unsigned module: /'
+
+# Was a function hooked?
+grep -o '^\S*' /sys/kernel/tracing/touched_functions | grep -v '^bpf_lsm_' | sed 's/^/hooked function: /'
+```
+
+`-o` prints only the part of a line that matches, which is the first word. The second `grep` drops `bpf_lsm_file_open`, a function that `systemd` hooks to limit which file systems a service may use, and which has nothing to do with us.
+
+The script misses a hook in the middle of a function, because that kind doesn't use ftrace. The glossary page on [kprobes](/glossary/kprobe/) shows one, and where to find it.
+
+## Running the script
+
+Run the script while the rootkit is loaded:
+
+```console
+# sh /root/code/check.sh
+unsigned module: /sys/module/rklings/taint
+hooked function: __x64_sys_mkdir
+```
+
+## After it's removed
+
+A rootkit doesn't stay loaded forever. Remove it, and run the script again:
+
+```console
+# rmmod rklings
+# sh /root/code/check.sh
+hooked function: __x64_sys_mkdir
+```
+
+The module is gone from the list, so the first question is silent. But ftrace still names `__x64_sys_mkdir`, because it remembers its hooks until the next restart:
+
+```console
+# grep mkdir /sys/kernel/tracing/touched_functions
+__x64_sys_mkdir (0)            ->call_direct_funcs+0x0/0x30
+```
+
+The number in brackets counts the hooks on the function now, and it's 0.
+
+The kernel keeps one more mark, for itself. It reads 0 on a clean machine, and the rootkit left it at 12288:
+
+```console
+# cat /proc/sys/kernel/tainted
+12288
+```
+
+Each reason adds its own number: 4096 for `O`, and 8192 for `E`. So an unsigned module from outside the system has been here, although the module list is clean.
+
+A restart clears both marks. The number goes back to 0, and ftrace forgets the functions it touched:
+
+```console
+# reboot
+```
+
+When the prompt is back:
+
+```console
+# cat /proc/sys/kernel/tainted
+0
+```
+
+But Ubuntu copies the kernel log to disk, into the *journal*, and the journal survives the restart. The first time an unsigned out-of-tree module loads, the kernel writes two lines that name it:
+
+```console
+# journalctl -k -b -1 | grep rklings
+Dec 26 22:51:08 ubuntu kernel: rklings: loading out-of-tree module taints kernel.
+Dec 26 22:51:08 ubuntu kernel: rklings: module verification failed: signature and/or required key missing - tainting kernel
+```
+
+A defender can't rely on these lines, for two reasons:
+
+- The kernel writes them only once per start, for the first module that taints it. If the machine already runs an unsigned driver from outside the system, a rootkit loaded afterwards leaves no line here.
+- An attacker who is root can delete the journal.
+
+## Further reading
+
+- Elastic Security Labs,
+  [Caught in the act](https://www.elastic.co/security-labs/linux-rootkits-2-caught-in-the-act),
+  shows how defenders write alerts for these traces.
+- The kernel documentation on
+  [module signing](https://docs.kernel.org/admin-guide/module-signing.html) and
+  [tainted kernels](https://docs.kernel.org/admin-guide/tainted-kernels.html).
+
+<Next question="Can a defender catch the rootkit before it hides?" href="/foundations/first-kernel-module/recording-every-load/" page="2.8 Recording every load">
+
+Every trace on this page can be erased or avoided by a rootkit that tries. The one moment it can't avoid is the moment it loads.
+
+</Next>

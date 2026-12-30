@@ -1,0 +1,32 @@
+---
+// The end of a page: a short lead-in, the question it leaves open, and the page that answers it.
+import Mascot from './Mascot.astro';
+const { href } = Astro.props;
+const [question, page] = [Astro.props.question, Astro.props.page].map((t) => t.replaceAll("'", '’'));
+---
+
+<aside class="next not-content" aria-label="What comes next">
+	<Mascot />
+	<div>
+		<div class="lead"><slot /></div>
+		<p class="question">{question}</p>
+		{href ? <a href={href}>{page}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a> : <p class="soon">{page}</p>}
+	</div>
+</aside>
+
+<script>
+	import '../scripts/preview';
+</script>
+
+<style>
+	.next { display: flex; align-items: center; gap: 2rem; margin: 3.5rem 0; padding: 2rem; border: 1px solid var(--line); }
+	.next > :global(svg) { width: 5.5rem; height: 6.6rem; }
+	.lead { color: var(--sl-color-gray-2); line-height: 1.65; }
+	.lead :global(p) { margin: 0; }
+	.question { margin: 0.75rem 0 1.25rem; font-size: 1.625rem; font-weight: 800; line-height: 1.25; letter-spacing: -0.02em; color: var(--sl-color-white); text-wrap: balance; }
+	.soon { margin: 0; color: var(--sl-color-gray-3); }
+	a { display: inline-flex; align-items: center; gap: 0.625rem; padding: 0.625rem 1rem; background: var(--sl-color-white); color: var(--sl-color-black); font-weight: 700; text-decoration: none; }
+	a:hover { background: var(--red); color: #fff; }
+	a svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+	@media (max-width: 40rem) { .next { flex-direction: column; align-items: flex-start; gap: 1.25rem; padding: 1.5rem; } .next > :global(svg) { width: 3.75rem; height: 4.5rem; } .question { font-size: 1.375rem; } }
+</style>

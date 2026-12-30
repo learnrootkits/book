@@ -1,0 +1,163 @@
+---
+title: Watching other programs
+description: Hook a function of the kernel, and react when any program creates a folder.
+---
+
+import Call from '../../../../components/Call.astro';
+import Next from '../../../../components/Next.astro';
+import HookPath from '../../../../components/diagrams/HookPath.astro';
+import Opener from '../../../../components/Opener.astro';
+
+A rootkit has to react to what other programs do, so it *hooks* functions of the kernel: it makes the kernel run its own code whenever one of them is called.
+
+<Opener of="watching-other-programs" />
+
+In Chapter 1, we found the function that answers `ls`. Hiding a file there means changing a list in the memory of the program that asked, and we can't do that yet. The function behind `mkdir` only receives a name and its permissions, so it's a simpler one to start with. It's also where our finished rootkit gets its orders.
+
+We'll write a module that hooks this function. At the end, you'll see this line:
+
+```console
+[   19.940046] watch: python3 is creating a folder
+```
+
+## Writing the module
+
+On your own computer, create the folder `code/watch`, copy the `Makefile` of `hello` into it, and change `hello.o` to
+`watch.o`.
+
+Then write this in `watch.c`.
+
+:::note[Focus on the two marked lines]
+You don't have to understand every line yet. The two marked lines are the ones that matter now. The next page turns this module into the rootkit, and Part II explains the rest.
+:::
+
+```c title="watch.c" {11-12}
+#include <linux/module.h>
+#include <linux/kprobes.h>
+
+static int on_mkdir(struct kprobe *probe, struct pt_regs *regs)
+{
+	pr_info("watch: %s is creating a folder\n", current->comm);
+	return 0;
+}
+
+static struct kprobe probe = {
+	.symbol_name = "__x64_sys_mkdir",
+	.pre_handler = on_mkdir,
+};
+
+static int watch_init(void)
+{
+	return register_kprobe(&probe);
+}
+
+static void watch_exit(void)
+{
+	unregister_kprobe(&probe);
+}
+
+module_init(watch_init);
+module_exit(watch_exit);
+
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("Notices when a program creates a folder");
+```
+
+The two marked lines describe a *kprobe*, short for *kernel probe*, one of the kernel's own tools for hooking a function:
+
+<Call
+	kind="Kernel structure"
+	name="struct kprobe"
+	does="Describes a hook: which function to watch, and what to run when it's called."
+	header="linux/kprobes.h"
+	code={'static struct kprobe probe = {\n\t.symbol_name = `"__x64_sys_mkdir"`,\n\t.pre_handler = `on_mkdir`,\n};'}
+	args={[
+		{ name: 'symbol', text: 'The name of the function to hook. This one answers the system call `mkdir`.' },
+		{ name: 'handler', text: 'Our function. The kernel runs it just before the hooked one.' },
+	]}
+	source={{
+		snippet: 'kprobe',
+		note: 'We only fill in the two marked fields. The kernel uses the others, or leaves them empty.',
+		mark: ['const char *symbol_name;', 'kprobe_pre_handler_t pre_handler;'],
+	}}
+/>
+
+Then we give this description to the kernel:
+
+<Call
+	name="register_kprobe"
+	does="Puts the hook in place."
+	header="linux/kprobes.h"
+	code={'return register_kprobe(`&probe`);'}
+	args={[
+		{ name: 'kprobe', text: 'The address of our description.' },
+	]}
+	returns="0, or a negative error code, for example if the kernel has no function with that name."
+	undo="unregister_kprobe(&probe)"
+	source={{
+		snippet: 'register_kprobe',
+		note: 'It turns the symbol into an address, checks that a probe is allowed there, and then puts it in place.',
+		mark: ['_kprobe_addr(p->addr, p->symbol_name, p->offset, &on_func_entry)', 'check_kprobe_address_safe(p, &probed_mod)', '__register_kprobe(p)'],
+	}}
+/>
+
+`register_kprobe` is one of the functions that only modules with the GPL license can use, so this module needs the license line at its end.
+
+When the module is loaded, the kernel looks up the address of the hooked function, and changes the first instruction there into a call. The call leads to code of the kernel that runs our handler, and then the original function continues.
+
+The kernel makes the change for us, so we don't have to get around the protection of its code. Removing the module puts the old instruction back. The glossary page on [kprobes](/glossary/kprobe/) puts one in the middle of a function, and shows what the kernel writes there.
+
+## Creating a folder
+
+Build the module, load it, and create a folder:
+
+```console
+# cd /root/code/watch
+# make
+# cd /root
+# insmod code/watch/watch.ko
+# mkdir secret
+# dmesg | tail -n 1
+[   19.817689] watch: mkdir is creating a folder
+```
+
+We didn't change the `mkdir` program, and nothing on the screen shows that our code ran.
+
+The hook also runs for other programs. Create a folder from Python:
+
+```console
+# python3 -c "import os; os.mkdir('other')"
+# dmesg | tail -n 1
+[   19.940046] watch: python3 is creating a folder
+```
+
+Python doesn't run the `mkdir` program, but it needs the same system call, so it reaches the same function in the kernel:
+
+<HookPath />
+
+The hook is in the kernel, so it doesn't matter which program made the system call. The process that made the call is still the one that is running, now in ring 0, and so it also runs our handler. The word `current` in our code stands for this process, and `comm` is its name.
+
+As the last case in the figure shows, programs can also create a folder with a second system call, `mkdirat`. A real rootkit has to hook both, or `filename_mkdirat`, the function that both of them call.
+
+## Taking it out
+
+Remove the module, and create one more folder:
+
+```console
+# rmmod watch
+# mkdir after
+# dmesg | tail -n 1
+[   19.940046] watch: python3 is creating a folder
+```
+
+There is no new message: this is still the one about Python. With the module gone, the kernel runs its own function directly again.
+
+## Further reading
+
+- The kernel documentation on [kprobes](https://docs.kernel.org/trace/kprobes.html), the tool that we used for the hook.
+
+<Next question="Can the hook do something, not just watch?" href="/foundations/first-kernel-module/giving-yourself-root/" page="2.6 Giving yourself root">
+
+Our hook sees every folder and only prints a line. The folder is still made, and nothing changes. A rootkit has to act on what it sees.
+
+</Next>

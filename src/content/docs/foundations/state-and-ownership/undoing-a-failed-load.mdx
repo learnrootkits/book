@@ -1,0 +1,158 @@
+---
+title: Undoing a failed load
+description: Give back what the module already has when it cannot start.
+---
+
+import Next from '../../../../components/Next.astro';
+import UndoLoad from '../../../../components/diagrams/UndoLoad.astro';
+import Opener from '../../../../components/Opener.astro';
+
+Our module will now ask for memory twice. If the second request fails, it already has the memory from the first one, and has to return it before it stops.
+
+<Opener of="undoing-a-failed-load" />
+
+## Two requests
+
+On the last page the module kept the name in a single global, `secret`. From here it remembers more. The next page gives one file the job of looking after everything the module knows, and Part II adds the files and processes it hides. So we gather the module's state into one structure, and ask for it as a whole.
+
+Add the structure and a pointer to it near the top of `rklings.c`, in place of the old `static char *secret;`:
+
+```c title="rklings.c" ins={4-7,9}
+static char *trigger = "rklings.e";
+module_param(trigger, charp, 0);
+
+struct rk_state {
+	bool active;
+	char *secret;
+};
+
+static struct rk_state *state;
+```
+
+The structure holds the switch from [Remembering a setting](/foundations/state-and-ownership/remembering-a-setting/) and the name from the last page. Asking for the structure is the first request. The name inside it, whose length we still don't know until load time, is the second. Registering the probe is a third step, and it can fail too, so the module then has to return both pieces of memory.
+
+## One place for the cleanup
+
+Kernel code usually puts the cleanup at the end of the function, and jumps to it with `goto`.
+
+Replace the handler, `rk_init`, and `rk_exit` with these, and leave the rest of the file as it is. The handler now reads the name through the state:
+
+```c title="rklings.c" ins={8,20,22-24,26-29,31,34,36,39-44,51-52}
+static int on_mkdir(struct kprobe *probe, struct pt_regs *regs)
+{
+	struct pt_regs *args = (struct pt_regs *)regs_get_kernel_argument(regs, 0);
+	char name[128];
+
+	if (strncpy_from_user(name, (const char __user *)args->di, sizeof(name)) <= 0)
+		return 0;
+	if (state->active && strcmp(name, state->secret) == 0)
+		rk_escalate_pid(task_ppid_nr(current));
+	return 0;
+}
+
+static struct kprobe probe = {
+	.symbol_name = "__x64_sys_mkdir",
+	.pre_handler = on_mkdir,
+};
+
+static int rk_init(void)
+{
+	int error = -ENOMEM;
+
+	state = kzalloc(sizeof(*state), GFP_KERNEL);
+	if (!state)
+		return error;
+
+	state->secret = kzalloc(strlen(trigger) + 1, GFP_KERNEL);
+	if (!state->secret)
+		goto free_state;
+	memcpy(state->secret, trigger, strlen(trigger) + 1);
+
+	state->active = active;
+	error = register_kprobe(&probe);
+	if (error)
+		goto free_secret;
+
+	pr_info("rklings: loaded, watching for %s\n", state->secret);
+	return 0;
+
+free_secret:
+	kfree(state->secret);
+free_state:
+	pr_info("rklings: giving back the state\n");
+	kfree(state);
+	return error;
+}
+
+static void rk_exit(void)
+{
+	unregister_kprobe(&probe);
+	pr_info("rklings: unloaded\n");
+	kfree(state->secret);
+	kfree(state);
+}
+```
+
+You may have learned to avoid `goto`. The kernel's own style guide recommends it for this, because the normal case can be read from top to bottom, and the cleanup is in one place.
+
+Follow it through the function when the second request fails:
+
+<UndoLoad />
+
+If the probe can't be registered, `goto free_secret` starts one step earlier. It frees the name, and continues with the lines below `free_state`.
+
+The order in `rk_exit` matters too. The probe goes first, because its handler uses the state. The address of the name is stored in the state, so if we freed the state first, we could no longer look up where the name is.
+
+In general, a module undoes its steps in the opposite order.
+
+## Making it fail
+
+A computer rarely runs out of memory while you're watching, so this code could be wrong for years without anyone noticing. Test it by pretending that the second request fails. Change this line in `rk_init`:
+
+```c title="rklings.c" del={1} ins={2}
+	state->secret = kzalloc(strlen(trigger) + 1, GFP_KERNEL);
+	state->secret = NULL;
+```
+
+Build the module and load it:
+
+```console
+# cd /root/code/rklings
+# make
+# insmod ./rklings.ko
+insmod: ERROR: could not insert module ./rklings.ko: Cannot allocate memory
+# dmesg | tail -n 2
+[   22.832603] rklings: giving back the state
+[   22.837496] rklings: giving back the state
+```
+
+The module didn't start, and our message shows that the cleanup ran. It's there twice because `insmod` tried a second time, as in [When loading fails](/foundations/first-kernel-module/when-loading-fails/).
+
+Change the line back, and check that the module also works when nothing fails:
+
+```console
+# make
+# insmod ./rklings.ko
+# su alice
+alice$ cd /tmp
+alice$ mkdir rklings.e
+alice$ id
+uid=0(root) gid=0(root) groups=0(root)
+alice$ rmdir rklings.e
+alice$ exit
+# rmmod rklings
+```
+
+This time `rk_init` returned before it reached the cleanup, the hook gave out root, and `rk_exit` gave back both pieces of memory.
+
+## Further reading
+
+- The kernel's
+  [coding style](https://docs.kernel.org/process/coding-style.html#centralized-exiting-of-functions) explains when to use
+  `goto`, and recommends simulating errors to test each way out of a function.
+
+<Next question="How do we keep track of all this in a larger module?" href="/foundations/state-and-ownership/state-file/" page="3.5 A file for the state">
+
+Our module only makes two requests, and most of `rk_init` is already about memory.
+
+</Next>

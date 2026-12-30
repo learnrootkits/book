@@ -1,0 +1,123 @@
+---
+// The card for a real function, structure, system call or command that the book uses for the first time.
+// Not for functions of our own module: the text explains those.
+//
+// In `code`, the parts between ` ` are the arguments, in the order of `args`. A backticked token that starts
+// with `-` is a literal flag you keep as it is; any other token is a fill-in you change, and its `name` is the
+// placeholder shown in the general form, such as "symbol" or "file descriptor". Mark an argument `opt` when it
+// can be left out. `does` says what the call does in general.
+//
+// The card shows, in order: the real line with the fill-ins picked out, the general form that generalises them,
+// and the list of arguments. It needs no script and prints as it stands.
+// `source` is a snippet from scripts/kernel-snippets.mjs, which opens when the pointer is on "Source".
+import PeekLink from './PeekLink.astro';
+import PeekSource from './PeekSource.astro';
+
+interface Props {
+	name: string;
+	kind?: 'Kernel function' | 'Kernel macro' | 'Kernel structure' | 'System call' | 'Command' | 'Environment variable';
+	does: string;
+	code: string;
+	args?: { name: string; text: string; opt?: boolean }[];
+	header?: string;
+	returns?: string;
+	undo?: string;
+	caveat?: string;
+	source?: { snippet: string; note: string; mark: string[] };
+}
+const { name, kind = 'Kernel function', does, code, args = [], header, returns, undo, caveat, source } = Astro.props;
+const text = (s: string) => s.split('`').map((t, i) => ({ t: i % 2 ? t : t.replaceAll("'", '’'), code: i % 2 === 1 }));
+const parts = code.split('`').map((t, i) => ({ t, arg: i % 2 ? (i - 1) / 2 : -1 }));
+const values = parts.filter((p) => p.arg >= 0).map((p) => p.t);
+if (values.length !== args.length) throw new Error(`${name}: ${values.length} marked arguments, but ${args.length} explanations`);
+const shell = kind === 'Command' || kind === 'Environment variable';
+const isFlag = (i: number) => values[i].trim().startsWith('-');
+const [program, rest] = shell && parts[0].t.startsWith(name) ? [name, parts[0].t.slice(name.length)] : ['', parts[0].t];
+parts[0].t = rest;
+// The general form: literal text as it is, flags kept (bracketed when optional), fill-ins turned into <name>.
+const multiline = code.includes('\n');
+const hasFill = args.some((_, i) => !isFlag(i)); // a form line only helps when something generalises to a <placeholder>
+type Span = { t: string; c?: string };
+const form: Span[] = [];
+if (program) form.push({ t: program, c: 'func' });
+for (const p of parts) {
+	if (p.arg < 0) { form.push({ t: p.t }); continue; }
+	const a = args[p.arg];
+	const token = isFlag(p.arg) ? p.t : `<${a.name}>`;
+	const cls = isFlag(p.arg) ? 'flag' : 'ph';
+	if (a.opt) form.push({ t: '[', c: 'opt' }, { t: token, c: cls }, { t: ']', c: 'opt' });
+	else form.push({ t: token, c: cls });
+}
+const id = source && `src-${source.snippet}`;
+---
+
+<section class="call not-content" aria-label={name}>
+	<header>
+		<div class="top">
+			<strong>{name}</strong>
+			{source && <PeekLink to={id!}>Source</PeekLink>}
+			<span class="kind">{kind}{header && <code>{header}</code>}</span>
+		</div>
+		<p>{text(does).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</p>
+	</header>
+	<pre tabindex="0">{shell && <span class="opt"># </span>}{program && <span class="func">{program}</span>}{parts.map((p) => (p.arg < 0 ? p.t : <span class:list={['tok', isFlag(p.arg) ? 'flag' : 'fill']}>{p.t}</span>))}</pre>
+	{!multiline && hasFill && <div class="form"><span class="lbl">form</span>{form.map(({ t, c }) => (c ? <span class={c}>{t}</span> : t))}</div>}
+	<dl class="args">
+		{args.map((a, i) => (
+			<div class="row">
+				<dt>
+					<span class:list={['tok', isFlag(i) ? 'flag' : 'fill']}>{values[i]}</span>
+					{!isFlag(i) && <span class="role">{`<${a.name}>`}</span>}
+					{a.opt && <span class="opttag">optional</span>}
+				</dt>
+				<dd>{text(a.text).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</dd>
+			</div>
+		))}
+		{returns && (
+			<div class="row"><dt><span class="meta">returns</span></dt><dd>{text(returns).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</dd></div>
+		)}
+		{undo && (
+			<div class="row"><dt><span class="meta">to undo</span></dt><dd>{text(undo.includes('`') ? undo : `\`${undo}\``).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</dd></div>
+		)}
+	</dl>
+	{caveat && <p class="caveat">{text(caveat).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</p>}
+	{source && <PeekSource id={id!} name={source.snippet} note={source.note} mark={source.mark} />}
+</section>
+
+<style>
+	.call { margin: 1.75rem 0; border: 1px solid var(--line); }
+	header { padding: 0.9rem 1.25rem; }
+	.top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem; }
+	strong { font: 600 1.125rem/1.4 var(--sl-font-mono); color: var(--sl-color-white); overflow-wrap: anywhere; }
+	.kind { margin-inline-start: auto; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); text-transform: uppercase; letter-spacing: 0.03em; }
+	.kind code { margin-inline-start: 0.75rem; font-family: var(--sl-font-mono); font-size: 0.95em; text-transform: none; }
+	header p { margin: 0.25rem 0 0; line-height: 1.65; color: var(--sl-color-gray-2); }
+
+	/* The real line, and the generalised form just below it. */
+	.call > pre { margin: 0; padding: 0.8rem 1.25rem 0.55rem; border-top: 1px solid var(--line); font: 0.9375rem/1.95 var(--sl-font-mono); color: var(--sl-color-white); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+	.call > pre:focus-visible { outline-offset: -3px; }
+	.form { padding: 0.1rem 1.25rem 0.75rem; border-bottom: 1px solid var(--line); font: 0.875rem/1.75 var(--sl-font-mono); color: var(--sl-color-gray-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+	.form .lbl { margin-inline-end: 1.1rem; color: var(--sl-color-gray-3); }
+	.opt { color: var(--sl-color-gray-3); }
+	.func { font-weight: 600; color: var(--sl-color-white); }
+	.ph { color: var(--sl-color-accent); font-style: italic; }
+	.flag { color: var(--sl-color-white); }
+	pre .tok.fill { color: var(--sl-color-accent); text-decoration: underline 1px; text-underline-offset: 0.25em; }
+	pre .tok.flag { color: var(--sl-color-white); }
+
+	/* The arguments, each shown with the value used here and its meaning. */
+	.args { margin: 0; padding: 0.5rem 1.25rem 1.05rem; }
+	.args .row { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: 0.15rem 1.2rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+	.args .row:first-child { border-top: none; }
+	.args dt { font-family: var(--sl-font-mono); font-size: 0.9rem; line-height: 1.5; }
+	.args dt .tok.fill { color: var(--sl-color-accent); }
+	.args dt .tok.flag { color: var(--sl-color-white); }
+	.args dt { min-width: 0; overflow-wrap: anywhere; }
+	.args dt .role { margin-inline-start: 0.5rem; color: var(--sl-color-gray-3); font-style: italic; }
+	.args dt .meta { color: var(--sl-color-gray-3); font-family: var(--sl-font); font-style: italic; }
+	.args dt .opttag { display: inline-block; margin-inline-start: 0.5rem; padding: 0 0.35em; border: 1px solid; font: 0.75rem/1.5 var(--sl-font-mono); color: var(--sl-color-gray-3); vertical-align: 0.08em; text-transform: uppercase; letter-spacing: 0.04em; }
+	.args dd { margin: 0; line-height: 1.65; color: var(--sl-color-gray-2); }
+
+	.caveat { margin: 0; padding: 0 1.25rem 1.05rem; line-height: 1.65; color: var(--sl-color-gray-3); }
+	@media (max-width: 40rem) { .kind { width: 100%; margin: 0; } .args .row { grid-template-columns: 1fr; gap: 0.2rem; } }
+</style>

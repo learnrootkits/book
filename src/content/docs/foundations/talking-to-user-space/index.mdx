@@ -1,0 +1,30 @@
+---
+title: Talking to user space
+description: Give the module a file that programs can read and write, and find such a file on another computer.
+---
+
+import Next from '../../../../components/Next.astro';
+
+Our module says whether it's active once, in the log, when we load it. After that, we can't ask it anything, and we can't change the value.
+
+The file from [Remembering a setting](/foundations/state-and-ownership/remembering-a-setting/) wouldn't help. It shows the variable that we set when we load the module, but the module copies that variable into its state, and only uses the state from then on.
+
+A program can't look at the module's memory. The module is part of the kernel, and programs run in user space, in [ring 3](/foundations/meet-the-kernel/protection-rings/), where the processor keeps them out of the kernel's memory. To reach the module, a program has to make a system call that ends in the module's code.
+
+A file is the simplest way to get there, because every program can already read and write files. In [Processes](/foundations/meet-the-kernel/processes/), `ps` got its list from the folder `/proc`, which the kernel creates. In this chapter, our module adds a file to that folder:
+
+1. [Answering a read](/foundations/talking-to-user-space/answering-a-read/): publish a file, and run our function when a program reads it.
+2. [Removing the file in time](/foundations/talking-to-user-space/removing-the-file/): crash the kernel with a file whose module is gone.
+3. [Taking an order](/foundations/talking-to-user-space/taking-an-order/): receive a value from a program, and get it wrong.
+4. [Copying from a program](/foundations/talking-to-user-space/copying-from-a-program/): read the program's memory safely, and turn the escalation on and off.
+5. [Finding the file](/foundations/talking-to-user-space/finding-the-file/): find the control file, the function behind it, and the program that sends to it.
+
+A rootkit in use wouldn't keep a visible file, because a defender can find it too, and the last page shows how. We use ours while we build the rest.
+
+You also need to know how these files work before you can change what they say about processes and connections.
+
+<Next question="How can a program read a value that is in the kernel's memory?" href="/foundations/talking-to-user-space/answering-a-read/" page="4.1 Answering a read">
+
+We'll start with the easier direction, in which a program reads and the module answers.
+
+</Next>

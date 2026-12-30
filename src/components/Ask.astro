@@ -1,0 +1,14 @@
+---
+// The question the reader has at this point, asked by the book's mascot: a root.
+import Mascot from './Mascot.astro';
+---
+
+<aside class="ask not-content" aria-label="A question">
+	<Mascot />
+	<p><slot /></p>
+</aside>
+
+<style>
+	.ask { display: flex; align-items: center; gap: 1.25rem; margin: 2rem 0; padding: 1rem 1.25rem; border: 1px solid var(--line); }
+	p { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.5; color: var(--sl-color-white); }
+</style>

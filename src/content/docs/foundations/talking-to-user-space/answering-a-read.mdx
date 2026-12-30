@@ -1,0 +1,209 @@
+---
+title: Answering a read
+description: Publish a file in /proc that our module answers each time a program reads it.
+---
+
+import Call from '../../../../components/Call.astro';
+import FileAnswer from '../../../../components/diagrams/FileAnswer.astro';
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+We'll give our module a file, `/proc/rklings`. When a program reads it, a function of the module answers, and says whether the escalation is active. The kernel already has many files that work this way, and `/proc/uptime` is one of them.
+
+<Opener of="answering-a-read" />
+
+`/proc/uptime` says how long the computer has been running. Read it twice, and ask for its size:
+
+```console
+# cat /proc/uptime
+17.91 2.38
+# cat /proc/uptime
+17.96 2.43
+# stat -c '%s bytes' /proc/uptime
+0 bytes
+```
+
+The first number is the time since the start, in seconds. It changed between the two reads, and the file has a size of 0, so this text isn't stored anywhere. A function in the kernel writes it each time a program reads the file.
+
+A module can publish such a file too:
+
+<FileAnswer />
+
+## Writing the file's function
+
+Like the state, the file gets a source file of its own. In `code/rklings`, declare two functions in `proc.h`:
+
+```c title="proc.h"
+struct rk_state;
+
+int rk_proc_publish(struct rk_state *state);
+void rk_proc_unpublish(void);
+```
+
+Then write this in `proc.c`:
+
+```c title="proc.c" {9-13,18}
+#include <linux/proc_fs.h>
+#include <linux/seq_file.h>
+#include "proc.h"
+#include "state.h"
+
+static struct proc_dir_entry *proc_entry;
+static struct rk_state *proc_state;
+
+static int rk_show(struct seq_file *output, void *unused)
+{
+	seq_printf(output, "active=%d\n", rk_state_is_active(proc_state));
+	return 0;
+}
+
+int rk_proc_publish(struct rk_state *state)
+{
+	proc_state = state;
+	proc_entry = proc_create_single("rklings", 0444, NULL, rk_show);
+	if (!proc_entry)
+		return -ENOMEM;
+	return 0;
+}
+
+void rk_proc_unpublish(void)
+{
+	proc_remove(proc_entry);
+}
+```
+
+This is the call that creates the file:
+
+<Call
+	name="proc_create_single"
+	does="Creates a file in `/proc`, and connects it to a function that writes its content."
+	header="linux/proc_fs.h"
+	code={'proc_entry = proc_create_single(`"rklings"`, `0444`, `NULL`, `rk_show`);'}
+	args={[
+		{ name: 'name', text: 'The name of the file, so it becomes `/proc/rklings`.' },
+		{ name: 'permissions', text: 'The same numbers as for `chmod`. `0444` lets everyone read the file.' },
+		{ name: 'parent directory', text: '`NULL` means `/proc` itself.' },
+		{ name: 'callback', text: 'The function that the kernel calls when a program reads the file. This one is ours.' },
+	]}
+	returns="The address of the new entry, which we need to remove the file later, or `NULL` if it failed."
+	undo="proc_remove(proc_entry)"
+	source={{
+		snippet: 'proc_create_single',
+		note: '`proc_create_single` leads to this function. It stores the address of our callback in the entry, and then adds the entry to `/proc`.',
+		mark: ['p->single_show = show;', 'proc_register(parent, p)'],
+	}}
+/>
+
+A program can read the file as soon as it exists. This is why the line before this call stores the address of the state.
+
+From then on, the kernel calls `rk_show` each time a program reads the file. It passes the place for the answer in `output`, and returning 0 tells it that everything went well.
+
+Our function only has to write the answer:
+
+<Call
+	name="seq_printf"
+	does="Adds text to the answer. It works like `printf`."
+	header="linux/seq_file.h"
+	code={'seq_printf(`output`, `"active=%d\\n"`, `rk_state_is_active(proc_state)`);'}
+	args={[
+		{ name: 'sequence file', text: 'The `struct seq_file` that the kernel gave us. It contains the buffer.' },
+		{ name: 'format string', text: 'The text to add. The next argument takes the place of `%d`.' },
+		{ name: 'value', text: '1 if the escalation is active, and 0 if not.' },
+	]}
+	source={{
+		snippet: 'seq_printf',
+		note: 'The text goes to the end of the buffer `m->buf`, and `m->count` remembers how long the answer is.',
+		mark: ['vsnprintf(m->buf + m->count, m->size - m->count, f, args)', 'm->count += len;'],
+	}}
+/>
+
+## Connecting it to the module
+
+Three things now have to be undone: the state, the probe, and the file. In `main.c`, include `proc.h`, and change `rk_init` and `rk_exit`:
+
+```c title="main.c" ins={1,14,16-18,23-27,32}
+#include "proc.h"
+#include "state.h"
+
+static int rk_init(void)
+{
+	int error;
+
+	state = rk_state_create(active, trigger);
+	if (!state)
+		return -ENOMEM;
+
+	error = register_kprobe(&probe);
+	if (error)
+		goto destroy_state;
+
+	error = rk_proc_publish(state);
+	if (error)
+		goto remove_probe;
+
+	pr_info("rklings: loaded, watching for %s\n", rk_state_secret(state));
+	return 0;
+
+remove_probe:
+	unregister_kprobe(&probe);
+destroy_state:
+	rk_state_destroy(state);
+	return error;
+}
+
+static void rk_exit(void)
+{
+	rk_proc_unpublish();
+	unregister_kprobe(&probe);
+	pr_info("rklings: unloaded\n");
+	rk_state_destroy(state);
+}
+```
+
+With three steps, `goto` is useful again. If the file can't be created, `rk_init` takes the probe out, and then frees the state. `rk_exit` does the same for a module that was running, and starts with the file.
+
+Add the new source file to the `Makefile`:
+
+```make title="Makefile" del={2} ins={3}
+obj-m += rklings.o
+rklings-y := main.o state.o
+rklings-y := main.o state.o proc.o
+```
+
+## Reading the state
+
+Build the module, load it, and read its file:
+
+```console
+# cd /root/code/rklings
+# make
+# insmod ./rklings.ko active=0
+# cat /proc/rklings
+active=0
+# ls -l /proc/rklings
+-r--r--r-- 1 root root 0 Dec 26 14:39 /proc/rklings
+```
+
+`cat` isn't allowed to read the kernel's memory, so our function read the value and passed it on as text.
+
+## Taking it out
+
+Remove the module, and try to read the file once more:
+
+```console
+# rmmod rklings
+# cat /proc/rklings
+cat: /proc/rklings: No such file or directory
+```
+
+The file disappeared because `rk_exit` removed it.
+
+## Further reading
+
+- The kernel documentation on [seq_file](https://docs.kernel.org/filesystems/seq_file.html), the tool behind `seq_printf`, also shows how to write longer files.
+
+<Next question="What happens if the file is still there when the module is gone?" href="/foundations/talking-to-user-space/removing-the-file/" page="4.2 Removing the file in time">
+
+The kernel doesn't remove the file for us, so a module that forgets to do it leaves the file behind.
+
+</Next>

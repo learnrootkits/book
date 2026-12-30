@@ -1,0 +1,49 @@
+---
+// C on the left, the instructions that the compiler made from it on the right, one numbered block for each part.
+// `hot` is the part where our code goes: its number is red.
+// An instruction is 'offset|name|operands'. A line that starts with … is shown as it is.
+interface Part { title: string; c?: string; text: string; asm: string[]; hot?: boolean }
+interface Props { left: string; right: string; parts: Part[] }
+const { left, right, parts } = Astro.props;
+const typo = (s: string) => s.replaceAll("'", '’');
+---
+
+<div class="asm not-content">
+	<div class="top"><span>{typo(left)}</span><span>{typo(right)}</span></div>
+	{parts.map((p, i) => (
+		<section class:list={{ hot: p.hot }}>
+			<div class="why">
+				<h3><i class="n">{i + 1}</i>{typo(p.title)}</h3>
+				{p.c && <pre class="c">{p.c}</pre>}
+				<p>{p.text.split('`').map((s, j) => (j % 2 ? <code>{s}</code> : typo(s)))}</p>
+			</div>
+			<div class="ins" tabindex="0" role="group" aria-label={`Instructions: ${p.title}`}>
+				{p.asm.map((l) => {
+					if (l.startsWith('…')) return <div class="skip">{l}</div>;
+					const [at, name, args] = l.split('|');
+					return <div><i>{at}</i><b>{name}</b><span>{args}</span></div>;
+				})}
+			</div>
+		</section>
+	))}
+</div>
+
+<style>
+	.asm { margin: 1.75rem 0; border: 1px solid var(--line); overflow: hidden; }
+	.top, section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); }
+	.top { font-size: var(--sl-text-sm); font-weight: 600; color: var(--sl-color-gray-2); }
+	.top span { padding: 0.6rem 1rem; }
+	section { border-top: 1px solid var(--line); }
+	.why { padding: 1rem; }
+	.why h3 { display: flex; align-items: center; gap: 0.6rem; margin: 0; font-size: var(--sl-text-base); font-weight: 700; color: var(--sl-color-white); }
+	.n { flex: none; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border: 2px solid var(--sl-color-white); font-size: var(--sl-text-sm); color: inherit; }
+	.hot .n { background: var(--red); color: #fff; }
+	p { margin: 0.4rem 0 0; font-size: var(--sl-text-sm); line-height: 1.6; color: var(--sl-color-gray-2); }
+	.c { margin: 0.5rem 0 0; padding: 0; background: none; font: 0.8125rem/1.6 var(--sl-font-mono); color: var(--sl-color-white); white-space: pre-wrap; overflow-wrap: anywhere; }
+	.ins { padding: 1rem 0.875rem; border-inline-start: 1px solid var(--line); font: 0.8125rem/1.8 var(--sl-font-mono); overflow-x: auto; }
+	.ins div { display: grid; grid-template-columns: 2.4rem 3.7rem max-content; }
+	i { font-style: normal; color: var(--sl-color-gray-3); } b { font-weight: 600; } span { color: var(--sl-color-white); }
+	.top span { color: inherit; }
+	.ins .skip { display: block; color: var(--sl-color-gray-3); }
+	@media (max-width: 40rem) { .top span:last-child { display: none; } .top, section { grid-template-columns: 1fr; } .ins { border: 0; border-top: 1px solid var(--line); } }
+</style>

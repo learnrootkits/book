@@ -1,0 +1,126 @@
+---
+title: What is a kernel?
+description: Start a program that never stops, and see how the kernel takes the processor back from it.
+---
+
+import Cards from '../../../../components/Cards.astro';
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+import Turns from '../../../../components/diagrams/Turns.astro';
+
+The *kernel* is the program that controls the computer. It starts before the programs that you use, and stays in memory until you turn the computer off.
+
+<Opener of="what-is-a-kernel" />
+
+Linux is a kernel. Ubuntu is an *operating system*: it combines the Linux kernel with the other programs that you need, such as a shell and a desktop.
+
+On the disk, the kernel is a file like any other, and the computer copies it into memory when it starts:
+
+```console
+# ls -lh /boot/vmlinuz-$(uname -r)
+-rw------- 1 root root 17M Dec  2 11:26 /boot/vmlinuz-7.0.0-48-generic
+```
+
+To see why a computer needs this program, we'll write another one that tries to keep the computer for itself.
+
+## A program that never stops
+
+The part of a processor that runs programs is called a *core*, and each core runs one program at a time. Our virtual machine has only one:
+
+```console
+# nproc
+1
+```
+
+Write this program in `code/programs`. It repeats an empty loop forever, and never asks the kernel for anything:
+
+```c title="loop.c"
+int main(void)
+{
+	while (1)
+		;
+}
+```
+
+Build it and start it. The `&` at the end lets it run in the background, so the shell doesn't wait for it to finish. Then list the programs that run in your terminal with `ps`:
+
+```console
+# gcc -o loop loop.c
+# ./loop &
+[1] 1407
+# ps
+    PID TTY          TIME CMD
+   1376 ttyS0    00:00:00 bash
+   1407 ttyS0    00:00:00 loop
+   1408 ttyS0    00:00:00 ps
+```
+
+The only core was busy with a loop that has no way out, and still the shell read your command and `ps` ran. Something took the core away from `loop`.
+
+## Taking the processor back
+
+A computer has a timer, and the kernel sets it before it lets a program run. When the time is up, the timer sends a signal to the processor, called an *interrupt*. The processor leaves the program where it is, and continues in the code of the kernel. The program can't prevent this, and it doesn't notice.
+
+The kernel counts these interrupts. Look at the number twice, one second apart:
+
+```console
+# grep LOC /proc/interrupts; sleep 1; grep LOC /proc/interrupts
+LOC:      10539   Local timer interrupts
+LOC:      11628   Local timer interrupts
+```
+
+In about one second, the timer brought the processor into the kernel more than 1,000 times. Each time, the kernel could let `loop` continue, or give the core to another program that was waiting. This choice is called *scheduling*.
+
+Compare what happens with and without the timer:
+
+<Turns />
+
+The programs take turns so quickly that they seem to run at the same time, and none of them has to cooperate.
+
+End the loop. `%1` stands for the number in brackets that the shell printed when you started it:
+
+```console
+# kill %1
+```
+
+## When the kernel runs
+
+While a program uses the core, the code of the kernel only lies in memory. The processor enters it for one of three reasons:
+
+| What happened | Example | Name |
+| ------------- | ------- | ---- |
+| A program asks for something | `ls` needs the names in a folder | *System call* |
+| A program can't continue | It used memory that it isn't allowed to use | *Exception* |
+| A device needs attention | The time is up, or you pressed a key | *Interrupt* |
+
+The kernel does what is needed, and then lets a program continue. During an interrupt, its code runs in place of the program that was interrupted.
+
+So the kernel is a program, but not one that is started and then runs next to the others. This is why you won't find it in the list of `ps`, even with `ps -e`, which lists the programs of the whole computer. The kernel starts a few helpers that do appear there, such as `kthreadd`, but they only do its background work.
+
+A module becomes part of this code. When you loaded `hello`, it wasn't started like a program. The kernel put it into its own memory and called its functions. A rootkit in a module works in the same way: it attaches itself to code of the kernel, such as the code that answers `ls`, and waits in memory until the processor gets there.
+
+## What the kernel does for programs
+
+Sharing the processor is part of the first of its three jobs:
+
+<Cards items={[
+	{ icon: "share", title: "Sharing", text: "Many programs need the same processor, memory, and devices. The kernel decides which program uses them, and for how long." },
+	{ icon: "shield", title: "Protection", text: "A faulty or malicious program shouldn't be able to damage the others, so the kernel keeps them apart." },
+	{ icon: "file", title: "Services", text: "Programs need to open files, print text, and use the network. The kernel does these things for them." },
+]} />
+
+To do them, the kernel has to know which programs are running, which files exist, and which connections are open. Other programs don't know this. `ls` and `ps` ask the kernel, and show you its answer.
+
+This is why attackers want to be in the kernel. If they change one of its answers, they change it for every tool that asks in the same way, and they don't have to touch the tools.
+
+## Further reading
+
+- Kaiwan N. Billimoria, *Linux Kernel Programming*, 2nd edition, chapter 6, explains the ways into the kernel in more detail.
+- Remzi and Andrea Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/), chapter 6, shows how the kernel uses the timer to switch between programs. The book is free online.
+- Harvard's course [CS 61](https://cs61.seas.harvard.edu/site/2026/Kernel/) also starts from a program that never stops.
+
+<Next question="What happens when a program runs?" href="/foundations/meet-the-kernel/memory-and-processor/" page="1.3 Memory and the processor">
+
+The kernel is a program too, so to change what it does, we first have to know what a program is.
+
+</Next>

@@ -1,0 +1,64 @@
+---
+// The places where check.sh looks, and what our module leaves in each one. The values are the ones from the lab guest.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#module-traces-arrow)';
+// The steps at which each trace can be seen
+const traces = [
+	{ name: 'List', value: 'lsmod', at: '1' },
+	{ name: 'Folder', value: '/sys/module', at: '1 2' },
+	{ name: 'Hook', value: 'mkdir', at: '1 2 3' },
+	{ name: 'File', value: '/proc/rklings', at: '1 2' },
+	{ name: 'Mark', value: '12288', at: '1 2 3' },
+];
+const missing = (at: string) => ['1', '2', '3'].filter((n) => !at.includes(n)).join(' ');
+---
+
+<Steps
+	slug="module-traces"
+	title="What the module leaves in the kernel"
+	desc="check.sh looks in five places of the kernel: the list of modules, the folder of the module, the hooked functions, the files in /proc, and the mark of the kernel. While the module is loaded, it has an entry in all five. When it is hidden from lsmod, only the entry in the list is missing. After it is removed, the mark is left, and the kernel still knows which function was hooked."
+	height={328}
+	phone={452}
+	tabs={['Loaded', 'Hidden from lsmod', 'Removed']}
+	steps={[
+		["Five places to look", "The kernel needs an entry to find the module, its hook, and its file. It also marks itself, because the module doesn't come with the system."],
+		["One entry is hidden", "Only the list has changed. The hook and the file can't work without their entries, so a rootkit has to change what each of these places says, one by one."],
+		["Two traces stay", "Removing the module takes its entries away. Until the next restart, the kernel keeps its own mark, and remembers which function was hooked."],
+	]}
+>
+	<rect class="node" x="28" y="16" width="664" height="44" /><text class="code name mid" x="360" y="44">check.sh</text>
+	<rect class="zone" x="16" y="92" width="688" height="220" />
+	{traces.map((t, i) => {
+		const x = 28 + 134 * i, c = x + 64, gone = missing(t.at);
+		return <g>
+			<path class="wire" d={`M${c},60 V118`} marker-end={arrow} />
+			<g data-at={t.at}>
+				<rect class="node" x={x} y="124" width="128" height="64" />
+				<text class="name mid" x={c} y="150">{t.name}</text><text class="code mid" x={c} y="174">{t.value}</text>
+			</g>
+			{gone && <g data-at={gone}><rect class="gone" x={x} y="124" width="128" height="64" /><text class="name mid" x={c} y="150">{t.name}</text><text class="mid" x={c} y="174">nothing</text></g>}
+			<path class="wire" data-at={t.at === '1' ? '1' : '1 2'} d={`M${c},228 V194`} marker-end={arrow} />
+		</g>;
+	})}
+	<g data-at="1 2"><rect class="focal" x="28" y="228" width="664" height="44" /><text class="code name mid" x="360" y="256">rklings</text></g>
+	<g data-at="3"><rect class="gone" x="28" y="228" width="664" height="44" /><text class="mid" x="360" y="255">removed</text></g>
+	<text class="name" x="28" y="299">Kernel</text>
+
+	<Fragment slot="phone">
+		<Box x={12} y={12} w={336} h={40} name="`check.sh" />
+		<rect class="zone" x="4" y="84" width="352" height="360" />
+		<text class="name" x="20" y="434">Kernel</text>
+		{traces.map((t, i) => {
+			const y = 100 + 52 * i, gone = missing(t.at);
+			return <g>
+				<path class="wire" d={`M32,52 V${y + 22} H54`} marker-end={arrow} />
+				<g data-at={t.at}><rect class="node" x="60" y={y} width="240" height="44" /><text class="name" x="76" y={y + 28}>{t.name}</text><text class="code end" x="284" y={y + 27}>{t.value}</text></g>
+				{gone && <g data-at={gone}><rect class="gone" x="60" y={y} width="240" height="44" /><text class="name" x="76" y={y + 28}>{t.name}</text><text class="end" x="284" y={y + 27}>nothing</text></g>}
+				<path class="wire" data-at={t.at === '1' ? '1' : '1 2'} d={`M328,372 V${y + 22} H306`} marker-end={arrow} />
+			</g>;
+		})}
+		<Box x={20} y={372} w={320} h={40} name="`rklings" kind="focal" at="1 2" />
+		<Box x={20} y={372} w={320} h={40} name="removed" kind="gone" at="3" />
+	</Fragment>
+</Steps>

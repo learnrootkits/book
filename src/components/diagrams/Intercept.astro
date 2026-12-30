@@ -1,0 +1,84 @@
+---
+// The kretprobe changes the result of mkdir. The entry handler blanks the name so the real
+// function creates nothing and fails, and the return handler turns that failure into success.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#intercept-arrow)';
+const code = [{
+	file: 'main.c',
+	text: [
+		'static int on_mkdir(struct kretprobe_instance *probe, struct pt_regs *regs)',
+		'{',
+		'\t...',
+		"\tput_user('\\0', name);",
+		'\tintercepted = true;',
+		'\treturn 0;',
+		'}',
+		'',
+		'static int on_return(struct kretprobe_instance *probe, struct pt_regs *regs)',
+		'{',
+		'\tif (intercepted)',
+		'\t\tregs_set_return_value(regs, 0);',
+		'\treturn 0;',
+		'}',
+	].join('\n'),
+	run: { 1: '4', 2: '5', 3: '12' },
+}];
+---
+
+<Steps
+	slug="intercept"
+	title="Intercepting a folder request"
+	desc="A call to mkdir rklings.ping enters the kernel. The entry handler blanks the name, so the real function creates nothing and returns an error. The return handler replaces that error with success, and the program is told the folder was made."
+	height={340}
+	phone={524}
+	code={code}
+	steps={[
+		['The call reaches our entry handler', 'A program runs `mkdir rklings.ping`. The hook runs our entry handler before the kernel\u2019s own function. It blanks the first letter of the name in the program\u2019s memory.'],
+		['The real function creates nothing', 'With an empty name, `__x64_sys_mkdir` has nothing to create. It returns an error, `-ENOENT`. We remembered that this call was ours.'],
+		['The return handler hides the error', 'On the way out, our return handler replaces the error with `0`. The program sees success, and never learns that no folder was made.'],
+	]}
+>
+	<rect class="node" data-at="1 2 3" x="260" y="12" width="200" height="44" />
+	<text class="code name mid" data-at="1 2 3" x="360" y="40">mkdir rklings.ping</text>
+
+	<path class="wire" data-at="1 2 3" d="M360,56 V78 H126 V96" marker-end={arrow} />
+
+	<rect class="zone" data-at="1 2 3" x="26" y="96" width="200" height="140" />
+	<text class="name" data-at="1 2 3" x="42" y="122">Before the function</text>
+	<rect class="focal" data-at="1 2 3" x="42" y="134" width="168" height="40" />
+	<text class="code mid" data-at="1 2 3" x="126" y="159">on_mkdir</text>
+	<text class="sub mid" data-at="1 2 3" x="126" y="210">blank the name</text>
+
+	<path class="wire" data-at="2 3" d="M226,154 H262" marker-end={arrow} />
+	<rect class="node" data-at="2 3" x="262" y="130" width="196" height="88" />
+	<text class="code mid" data-at="2 3" x="360" y="160">__x64_sys_mkdir</text>
+	<text class="sub mid" data-at="2 3" x="360" y="196">creates nothing</text>
+
+	<path class="wire" data-at="3" d="M458,174 H494" marker-end={arrow} />
+	<rect class="zone" data-at="3" x="494" y="96" width="200" height="140" />
+	<text class="name" data-at="3" x="510" y="122">After the function</text>
+	<rect class="focal" data-at="3" x="510" y="134" width="168" height="40" />
+	<text class="code mid" data-at="3" x="594" y="159">on_return</text>
+	<text class="sub mid" data-at="3" x="594" y="210">error becomes 0</text>
+
+	<path class="wire" data-at="3" d="M594,236 V262 H360 V280" marker-end={arrow} />
+	<rect class="node" data-at="3" x="260" y="280" width="200" height="44" />
+	<text class="name mid" data-at="3" x="360" y="307">success, but no folder</text>
+
+	<Fragment slot="phone">
+		<Box x={12} y={12} w={336} h={44} name="`mkdir rklings.ping" at="1 2 3" />
+		<path class="wire" data-at="1 2 3" d="M180,56 V84" marker-end={arrow} />
+		<g data-at="1 2 3"><Box x={12} y={90} w={336} h={108} name="Before the function" kind="zone" /><rect class="focal" x="28" y="128" width="304" height="36" /><text class="code mid" x="180" y="151">on_mkdir</text><text class="mid" x="180" y="184">blank the name</text></g>
+		<path class="wire" data-at="2 3" d="M180,198 V226" marker-end={arrow} />
+		<g data-at="2 3"><rect class="node" x="12" y="232" width="336" height="60" /><text class="code mid" x="180" y="258">__x64_sys_mkdir</text><text class="mid" x="180" y="280">creates nothing</text></g>
+		<path class="wire" data-at="3" d="M180,292 V320" marker-end={arrow} />
+		<g data-at="3"><Box x={12} y={326} w={336} h={108} name="After the function" kind="zone" /><rect class="focal" x="28" y="364" width="304" height="36" /><text class="code mid" x="180" y="387">on_return</text><text class="mid" x="180" y="420">error becomes 0</text></g>
+		<path class="wire" data-at="3" d="M180,434 V462" marker-end={arrow} />
+		<Box x={12} y={468} w={336} h={44} name="success, but no folder" at="3" />
+	</Fragment>
+</Steps>
+
+<style>
+	.sub { fill: var(--sl-color-gray-3); font-size: 13px; }
+</style>

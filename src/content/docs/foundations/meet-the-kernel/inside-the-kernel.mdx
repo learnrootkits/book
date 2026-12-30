@@ -1,0 +1,107 @@
+---
+title: Inside the kernel
+description: What code can do in ring 0, and how to find the function that a rootkit has to change.
+next:
+  label: "Chapter 2: Your first kernel module"
+---
+
+import Call from '../../../../components/Call.astro';
+import Next from '../../../../components/Next.astro';
+import WholePicture from '../../../../components/diagrams/WholePicture.astro';
+
+A rootkit runs inside the kernel, next to the functions that answer every program, and it can change any of them:
+
+<WholePicture />
+
+We'll look at what such code can reach, and then find the function that answers `ls`.
+
+## No walls inside the kernel
+
+All the protection in this chapter keeps programs out of the kernel.
+Inside it, the code that reads files, the code that manages the network, and the code that controls the devices all run in ring 0 and share the same memory.
+
+This is what changes when code runs in the kernel:
+
+|                    | In a program                   | In the kernel                      |
+| ------------------ | ------------------------------ | ---------------------------------- |
+| It can use         | Its own memory                 | All the memory                     |
+| A mistake can stop | That program                   | The whole computer                 |
+| Malicious code     | Is limited by the kernel       | Can change what the kernel does    |
+
+Linux does make some of its memory read-only, which prevents many accidental changes. But code in ring
+0 also has the privileges to remove that protection.
+
+## Finding the function
+
+`ls` asks its question with `getdents64`, and a function in the kernel answers it. Look it up in `/proc/kallsyms`, the list from [Protection rings](/foundations/meet-the-kernel/protection-rings/):
+
+```console
+# grep -w __x64_sys_getdents64 /proc/kallsyms
+ffffffffb3f11cb0 T __x64_sys_getdents64
+```
+
+The number is the address of the function in memory. It changes at each start, so that an attacker can't know it in advance. The name stays the same: on this kernel, the function for a system call has `__x64_sys_` in front of the name.
+
+To check that it's the right one, we can count which programs reach it:
+
+<Call
+	kind="Command"
+	name="bpftrace"
+	does="Runs a short program inside the kernel each time something happens there."
+	code={"bpftrace -e '\n`kprobe:__x64_sys_getdents64` {\n    `@[comm]` = `count()`;\n}' `&`"}
+	args={[
+		{ name: 'probe', text: 'What to watch. The code between the braces runs each time the kernel calls this function.' },
+		{ name: 'map', text: 'A table with one entry for each program. `comm` is the name of the program that is running.' },
+		{ name: 'function', text: 'Adds 1 to the entry.' },
+		{ name: 'background', text: 'Lets `bpftrace` run while you type.' },
+	]}
+/>
+
+Start it, wait for `Attached 1 probe`, and list something:
+
+```console
+# bpftrace -e '
+kprobe:__x64_sys_getdents64 {
+    @[comm] = count();
+}' &
+Attached 1 probe
+# ls
+# ps
+# find /etc/apt
+# kill %%
+@[ls]: 2
+@[ps]: 4
+@[find]: 14
+```
+
+We've left out what the three programs print. `kill %%` stops `bpftrace`, and it then prints how often each program called the function. `ls` called it twice, as in the output of `strace`.
+
+All three programs reach the same function. The names are those of the programs, although the function belongs to the kernel, because each process runs the kernel's code itself during a system call.
+
+`bpftrace` put a *hook* there: it made the kernel run our small piece of code each time the function was called.
+
+## What a rootkit needs
+
+You've now seen each step that a rootkit takes to hide a file:
+
+1. Its code runs inside the kernel, because programs can't change what the kernel does. You did this with `hello`.
+2. It finds the function that gives the answer. You did this with `strace` and `/proc/kallsyms`.
+3. It hooks this function, and changes the answer before the program receives it.
+
+`bpftrace` hooked the function, but it only counted. For the rest, we need a module of our own.
+
+## Further reading
+
+- MIT,
+  [Operating system design](https://pdos.csail.mit.edu/6.1810/2025/lec/l-os.txt), lecture notes for
+  the course 6.1810, builds the same ideas in the same order: isolation, processor modes, system calls,
+  and a kernel without isolation inside it.
+- Kaiwan N. Billimoria, *Linux Kernel Programming*, 2nd edition, chapters 4 and 6, explains
+  why all the parts of the kernel share the same memory.
+
+<Next question="What else can a module do?" href="/foundations/first-kernel-module/" page="Chapter 2: Your first kernel module">
+
+Programs can't change the kernel, but Linux lets root add code to it while it's running. We've used this to print a
+message.
+
+</Next>

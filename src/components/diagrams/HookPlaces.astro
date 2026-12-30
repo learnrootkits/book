@@ -1,0 +1,62 @@
+---
+// What changed has a thick red outline. A dashed arrow follows an address, a solid red one follows changed code.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#hook-places-arrow)';
+---
+
+<Steps
+	slug="hook-places"
+	title="Two places for a hook"
+	desc="Normally, the caller reads the address of a function and calls it. A hook can replace the address, so that the call reaches the hook. Or it can change the start of the function, so that the function leads to the hook."
+	height={280}
+	phone={384}
+	tabs={['No hook', 'Change the address', 'Change the code']}
+	steps={[
+		["The call reaches the function", "The program reads the address of `rand` from its table, and the processor goes there."],
+		["The address leads to the hook", "This is what `six.so` did. The real `rand` is still in memory, but nothing calls it."],
+		["The function leads to the hook", "With `gdb`, we wrote the whole new function here. A hook usually writes only a call to its own code, so that the rest of the function can still run. It doesn't matter how the program found the function, so this also works without a table."],
+	]}
+>
+	<rect class="node" x="24" y="40" width="144" height="56" /><text class="name mid" x="96" y="73">dice</text>
+	<rect class="node" x="248" y="40" width="168" height="56" /><rect class="ring" data-at="2" x="248" y="40" width="168" height="56" /><text class="name mid" x="332" y="64">Address</text>
+	<text class="mid" data-at="1 3" x="332" y="84">of the function</text><text class="mid" data-at="2" x="332" y="84">of the hook</text>
+	<rect class="node" x="528" y="40" width="168" height="112" /><rect class="ring" data-at="3" x="528" y="40" width="168" height="48" />
+	<text class="name mid" data-now data-at="1 2" x="612" y="101">rand</text><text class="name mid" data-now data-at="3" x="612" y="69">Call</text><text class="name mid" data-now data-at="3" x="612" y="125">rand</text>
+	<text class="name" x="24" y="188">Output</text><rect class="node" x="24" y="200" width="232" height="64" />
+	<text class="code out" data-at="1" x="44" y="240">4 4 2 2 6</text><text class="code out" data-at="2 3" data-late x="44" y="240">6 6 6 6 6</text>
+	<path class="wire" d="M168,68 H242" marker-end={arrow} />
+	<path class="wire" data-at="1" d="M416,68 H522" marker-end={arrow} />
+	<g data-box data-at="2 3"><rect class="focal" x="392" y="208" width="160" height="56" /><text class="name mid" x="472" y="241">Hook</text></g>
+	<path class="wire addr" data-at="2" d="M332,96 V228 Q332,236 340,236 H386" marker-end={arrow} />
+	<path class="wire" data-at="3" d="M416,56 H522" marker-end={arrow} />
+	<path class="wire code-w" data-then data-at="3" d="M528,76 H480 Q472,76 472,84 V202" marker-end={arrow} />
+
+	<Fragment slot="phone">
+		<Box x={12} y={12} w={200} h={56} name="dice" />
+		<rect class="node" x="12" y="100" width="200" height="56" />
+		<rect class="ring" data-at="2" x="12" y="100" width="200" height="56" />
+		<text class="name mid" x="112" y="124">Address</text>
+		<text class="mid" data-at="1 3" x="112" y="144">of the function</text>
+		<text class="mid" data-at="2" x="112" y="144">of the hook</text>
+		<rect class="node" x="12" y="188" width="200" height="88" />
+		<rect class="ring" data-at="3" x="12" y="188" width="200" height="40" />
+		<text class="name mid" data-now data-at="1 2" x="112" y="238">rand</text>
+		<text class="name mid" data-now data-at="3" x="112" y="214">Call</text>
+		<text class="name mid" data-now data-at="3" x="112" y="258">rand</text>
+		<text class="name" x="12" y="306">Output</text>
+		<rect class="node" x="12" y="316" width="336" height="56" />
+		<text class="code out" data-at="1" x="32" y="352">4 4 2 2 6</text>
+		<text class="code out" data-late data-at="2 3" x="32" y="352">6 6 6 6 6</text>
+		<path class="wire" d="M112,68 V94" marker-end={arrow} />
+		<path class="wire" data-at="1 3" d="M112,156 V182" marker-end={arrow} />
+		<Box x={244} y={188} w={104} h={56} name="Hook" kind="focal" at="2 3" />
+		<path class="wire addr" data-at="2" d="M212,128 H296 V182" marker-end={arrow} />
+		<path class="wire code-w" data-then data-at="3" d="M212,208 H238" marker-end={arrow} />
+	</Fragment>
+</Steps>
+
+<style>
+	.addr, .code-w { stroke: var(--red); stroke-width: 2; }
+	.addr { stroke-dasharray: 7 5; }
+</style>

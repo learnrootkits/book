@@ -1,0 +1,120 @@
+---
+title: Separate memory
+description: How the processor keeps processes apart, and how to spot memory that looks like injected code.
+---
+
+import Call from '../../../../components/Call.astro';
+import Next from '../../../../components/Next.astro';
+import PageLab from '../../../../components/diagrams/PageLab.astro';
+import Opener from '../../../../components/Opener.astro';
+
+All the processes on a computer share the same memory. If they used it directly, one process could read the passwords of another, or change what `ps` is about to print.
+
+<Opener of="separate-memory" />
+
+This program shows that processes don't use the memory directly. It calls `fork`, which asks the kernel to create a second process, a copy of the first one.
+
+The copy changes a variable, and then both processes print its address and its value:
+
+```c title="number.c"
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int number = 1;
+
+int main(void)
+{
+	if (fork() == 0) {
+		number = 2;
+		printf("Copy:     address %p holds %d\n", (void *)&number, number);
+		return 0;
+	}
+	wait(NULL);
+	printf("Original: address %p holds %d\n", (void *)&number, number);
+	return 0;
+}
+```
+
+```console
+# gcc -o number number.c
+# ./number
+Copy:     address 0x5ad6d4947010 holds 2
+Original: address 0x5ad6d4947010 holds 1
+```
+
+Both processes run the same code after this call:
+
+<Call
+	kind="System call"
+	name="fork"
+	does="Creates a second process, which is a copy of the first one."
+	header="unistd.h"
+	code={'if (fork() == 0) {'}
+	returns="0 in the copy, and the PID of the copy in the original. This is how each of them knows which one it is."
+/>
+
+The original waits for the copy to finish, so the copy has already stored 2 at that address. The original still finds 1 there.
+
+The same address leads to a different place for each process. The address that a process uses is called a *virtual address*, and the real one is called a *physical address*.
+
+## Page tables
+
+The processor finds the real place with a map that the kernel prepares for each process, called the *page table*. To keep the map small, memory is divided into blocks of the same size, called *pages*, and the map has one line for each page.
+
+In this figure, a page only has ten places, so that you can follow the numbers. On your computer, it has 4,096.
+
+Move the address, and see where it leads. Then change the process:
+
+<PageLab />
+
+A process can't reach the memory of another one directly, because its own page table doesn't lead there. It has to ask the kernel, which allows it for some programs, such as a debugger that you run as root. Attackers who are root can do the same.
+
+## What each page may be used for
+
+Next to the real page, each line of the table has permissions, and the processor checks them every time.
+
+The kernel shows them in the file `maps` of each process. `$$` is the PID of your shell:
+
+```console
+# head -n 5 /proc/$$/maps
+638d97c14000-638d97c45000 r--p 00000000 fd:01 1739                       /usr/bin/bash
+638d97c45000-638d97d48000 r-xp 00031000 fd:01 1739                       /usr/bin/bash
+638d97d48000-638d97d7f000 r--p 00134000 fd:01 1739                       /usr/bin/bash
+638d97d7f000-638d97d83000 r--p 0016b000 fd:01 1739                       /usr/bin/bash
+638d97d83000-638d97d8c000 rw-p 0016f000 fd:01 1739                       /usr/bin/bash
+```
+
+Each line is a range of addresses, and the letters say what the process may do there: read (`r`), write (`w`), and execute (`x`).
+
+The code of `bash` is in the second line. It can be executed but not changed, and the data in the last line can be changed but not executed. Normal programs keep the two apart.
+
+## Memory that is both
+
+Code that an attacker puts into a process at run time often needs a page that can be written and executed. We can look for such pages in all processes at once.
+
+This Python program asks the kernel for one, and then waits. The 7 stands for all three permissions: read (1), write (2), and execute (4):
+
+```console
+# python3 -c "import mmap, time; m = mmap.mmap(-1, 4096, prot=7); time.sleep(60)" &
+# grep ' rwx' /proc/[0-9]*/maps
+/proc/1458/maps:7d5cc4227000-7d5cc4228000 rwxs 00000000 00:01 158                        /dev/zero (deleted)
+```
+
+In our lab, this is the only result, and the start of the line names the process. You can ignore the `s`, which only says that the memory can be shared.
+
+On a desktop, programs that translate code while they run can have such pages too, so a result is a reason to look closer. An empty result doesn't prove that a process is clean either, because an attacker can write the code first, and then change the page so that it can only be read and executed.
+
+The kernel protects its own code in the same way: its pages can be executed, but not changed. A rootkit that wants to change a function of the kernel has to get around that, and Linux has tools that do it for us, as you'll see when we write our first [hook](/foundations/first-kernel-module/watching-other-programs/).
+
+## Further reading
+
+- Remzi and Andrea Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/), chapter 2, has the experiment that inspired the first program, and chapters 18 to 20 explain page tables.
+- Kaiwan N. Billimoria, *Linux Kernel Programming*, 2nd edition, chapter 7, explains every column of `maps`.
+- Michael Hale Ligh et al., *The Art of Memory Forensics*, chapter 21, uses the same list to look for injected code.
+
+<Next question="What stops a program from changing its own page table?" href="/foundations/meet-the-kernel/protection-rings/" page="1.7 Protection rings">
+
+A page table is only data, and it's kept in memory like any other data.
+
+</Next>

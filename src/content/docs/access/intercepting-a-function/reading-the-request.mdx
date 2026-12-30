@@ -1,0 +1,61 @@
+---
+title: Reading the request
+description: Find where a system call keeps its arguments when the hook runs.
+draft: true
+---
+
+import Call from '../../../../components/Call.astro';
+import ArgRegisters from '../../../../components/diagrams/ArgRegisters.astro';
+import Next from '../../../../components/Next.astro';
+
+The hook from [Chapter 4](/foundations/talking-to-user-space/) knows which program is running, but not what it asked for. `current->comm` is the name of the program, `mkdir` or `python3`. To act on one folder and leave the others alone, the hook has to read the name of the folder.
+
+When a program calls `mkdir`, it passes the name as the first argument of the system call. On the way into the kernel, that argument is placed in a register, so the name is already there when the hook runs. We only have to find it.
+
+## One frame points to another
+
+There is a small turn to take first. Our hook is on `__x64_sys_mkdir`, the kernel's wrapper for the `mkdir` system call. On x86-64, a wrapper like this isn't handed the arguments directly. It's handed one pointer, to the registers the program filled in. Our handler receives that outer frame as `regs`, and its first argument is the pointer we want.
+
+<ArgRegisters />
+
+`regs_get_kernel_argument` reads one argument out of a frame. We ask for argument 0 of `regs`, which is the pointer to the real registers. In that inner frame, the register `di` holds the address of the name.
+
+<Call
+	name="regs_get_kernel_argument"
+	does="Reads one argument a function was called with, out of a frame of registers."
+	header="linux/ptrace.h"
+	code={'regs_get_kernel_argument(`regs`, `0`)'}
+	args={[
+		{ name: 'the frame', text: 'The registers the hook handed to us.' },
+		{ name: 'which argument', text: 'Counted from zero. Argument 0 of the wrapper is the pointer to the real registers.' },
+	]}
+	returns="The value of that argument, as a plain number, which we read as a pointer."
+	source={{
+		snippet: 'regs_get_kernel_argument',
+		note: 'On x86-64 the first arguments arrive in the registers di, si, dx, and so on. Asking for argument 0 reads di.',
+		mark: ['offsetof(struct pt_regs, di)', 'offsetof(struct pt_regs, si)'],
+	}}
+/>
+
+With that, the handler can reach the name. The log line from Chapter 4 goes, because it printed the program, and we want the folder:
+
+```c title="main.c" del={5} ins={3,4}
+static int on_mkdir(struct kprobe *probe, struct pt_regs *regs)
+{
+	struct pt_regs *args = (struct pt_regs *)regs_get_kernel_argument(regs, 0);
+	const char __user *name = (const char __user *)args->di;
+	pr_info("rklings: %s is creating a folder\n", current->comm);
+	if (!rk_state_is_active(state))
+		return 0;
+
+	return 0;
+}
+```
+
+`name` now points at the exact text the program passed. Its type, `const char __user *`, is a reminder of where it points: `__user` marks an address in the program's memory, not the kernel's. The handler can't just read through it, and the next page shows why, and how to copy it safely.
+
+<Next question="How do we read a name that lives in another program's memory?" href="/access/intercepting-a-function/copying-the-name/" page="5.2 Copying the name">
+
+We hold the address of the name, but it points into the program, in [ring 3](/foundations/meet-the-kernel/protection-rings/). Following it from the kernel the wrong way crashes the computer.
+
+</Next>

@@ -1,0 +1,207 @@
+---
+title: Taking an order
+description: Let programs write to the file, and crash on the first byte that they send.
+---
+
+import Call from '../../../../components/Call.astro';
+import Stuck from '../../../../components/Stuck.astro';
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+We want to turn the escalation off while the module is running, by writing `0` into its file. Writing `1` should turn it on again.
+
+<Opener of="taking-an-order" />
+
+For this, the file needs a second function, which receives what a program writes. We'll write the obvious version first. It compiles without a warning, and it crashes on the first byte.
+
+## Changing the state
+
+Only `state.c` may change the state, so it has to offer a function for that. Declare it in `state.h`, above `rk_state_destroy`:
+
+```c title="state.h" ins={1}
+void rk_state_set_active(struct rk_state *state, bool active);
+void rk_state_destroy(struct rk_state *state);
+```
+
+Then add it to `state.c`, also above `rk_state_destroy`:
+
+```c title="state.c"
+void rk_state_set_active(struct rk_state *state, bool active)
+{
+	state->active = active;
+}
+```
+
+The handler in `main.c` asks for this value each time a program creates a folder, so it doesn't have to change.
+
+## Receiving what a program writes
+
+In `proc.c`, add this below `rk_show`:
+
+```c title="proc.c" {13,25-31}
+static int rk_open(struct inode *inode, struct file *file)
+{
+	return single_open(file, rk_show, NULL);
+}
+
+static ssize_t rk_write(struct file *file, const char __user *text,
+			size_t count, loff_t *position)
+{
+	char command;
+
+	if (count == 0)
+		return -EINVAL;
+	command = *text;
+
+	if (command == '1')
+		rk_state_set_active(proc_state, true);
+	else if (command == '0')
+		rk_state_set_active(proc_state, false);
+	else
+		return -EINVAL;
+
+	return count;
+}
+
+static const struct proc_ops rk_proc_ops = {
+	.proc_open = rk_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+	.proc_write = rk_write,
+};
+```
+
+The kernel calls `rk_write` when a program writes to the file. It passes the address of the program's text and the number of bytes in it. The word `__user` marks an address that comes from a program, and the next page explains it.
+
+Our function looks at the first byte, and changes the state. If it doesn't know the order, it returns an error. By returning `count`, it says that it has accepted everything.
+
+The structure at the end, `struct proc_ops`, is a table of callbacks. It tells the kernel which function to call for each thing that a program does with the file:
+
+| When a program | The kernel calls | Who wrote it |
+| -------------- | ---------------- | ------------ |
+| Opens the file | `rk_open`, which connects `rk_show` | We did |
+| Reads it | `seq_read` | The kernel already has it |
+| Moves to another place in it | `seq_lseek` | The kernel already has it |
+| Writes to it | `rk_write` | We did |
+| Closes it | `single_release` | The kernel already has it |
+
+`rk_open` needs one function of the kernel, which `proc_create_single` called for us before:
+
+<Call
+	name="single_open"
+	does="Prepares an open file whose content is written by one function."
+	header="linux/seq_file.h"
+	code={'return single_open(`file`, `rk_show`, `NULL`);'}
+	args={[
+		{ name: 'open file', text: 'The `struct file` that the kernel gave us.' },
+		{ name: 'callback', text: 'The function that writes the answer, as before.' },
+		{ name: 'private data', text: 'Something to pass on to the callback. We don\'t need it.' },
+	]}
+	returns="0, or a negative error code."
+	undo="`single_release`, which our table calls when the file is closed"
+	source={{
+		snippet: 'single_open',
+		note: 'It allocates memory for each open file, and stores our callback in it. This is why the table also needs `single_release`, which frees it.',
+		mark: ['op->show = show;', 'kmalloc_obj(*op, GFP_KERNEL_ACCOUNT)'],
+	}}
+/>
+
+Now replace `proc_create_single`:
+
+```c title="proc.c" del={1} ins={2}
+	proc_entry = proc_create_single("rklings", 0444, NULL, rk_show);
+	proc_entry = proc_create("rklings", 0644, NULL, &rk_proc_ops);
+```
+
+The new function takes our table instead of one callback:
+
+<Call
+	name="proc_create"
+	does="Creates a file in `/proc`, and connects it to a table of functions."
+	header="linux/proc_fs.h"
+	code={'proc_entry = proc_create(`"rklings"`, `0644`, `NULL`, `&rk_proc_ops`);'}
+	args={[
+		{ name: 'name', text: 'The name of the file, as before.' },
+		{ name: 'permissions', text: '`0644` still lets everyone read the file, but only root can write to it.' },
+		{ name: 'parent directory', text: '`/proc` itself, as before.' },
+		{ name: 'file operations', text: 'The address of our table of callbacks.' },
+	]}
+	returns="The address of the new entry, or `NULL` if it failed."
+	undo="proc_remove(proc_entry)"
+	source={{
+		snippet: 'proc_create',
+		note: '`proc_create` leads to this function. It does the same as the one for `proc_create_single`, but it stores our whole table.',
+		mark: ['p->proc_ops = proc_ops;', 'proc_register(parent, p)'],
+	}}
+/>
+
+## Sending the first order
+
+Build the module and load it. Then send the `0` through `tee`, a small program that writes what it receives into a file. With the usual `>`, your shell would do the writing itself, and the kernel would end your shell instead of `tee`:
+
+```console
+# cd /root/code/rklings
+# make
+# insmod ./rklings.ko
+# echo 0 | tee /proc/rklings
+```
+
+The kernel answers with an oops. These are the lines that matter, without the rest and without their times:
+
+```text title="Virtual machine, as root"
+BUG: unable to handle page fault for address: 00005c86556b2a70
+#PF: supervisor read access in kernel mode
+#PF: error_code(0x0001) - permissions violation
+CPU: 0 UID: 0 PID: 2503 Comm: tee Tainted: G           OE       7.0.0-48-generic
+RIP: 0010:rk_write+0xf/0x70 [rklings]
+Call Trace:
+ proc_reg_write+0x6d/0xd0
+ vfs_write+0xce/0x490
+```
+
+The mistake is in `rk_write`, at the line that reads `*text`. This time the pointer isn't `NULL`: the address is a normal one in the memory of `tee`, and the byte that we want is there.
+
+The third line gives the reason. It says `permissions violation`, so the page exists, but this code wasn't allowed to use it.
+
+The processor has a protection named SMAP, which stops code in ring 0 when it uses the memory of a program. An attacker could otherwise prepare data in a program, and use a mistake in the kernel to make it read them. Ring 0 can switch this protection off, but it has to do so on purpose.
+
+:::note[If your kernel doesn't crash]
+Older processors don't have SMAP. Check whether yours does:
+
+```console
+# grep -o -m1 -w smap /proc/cpuinfo
+smap
+```
+
+If the command prints nothing, the wrong version may seem to work, but it isn't safe on other computers.
+:::
+
+## Restarting
+
+The order was never carried out:
+
+```console
+# cat /proc/rklings
+active=1
+```
+
+Don't try to remove the module now. The kernel ended `tee` in the middle of `rk_write`, so that call never finished, and `rmmod` would wait for it forever. If you've already tried, `reboot` may not finish either, so turn the virtual machine off with `Ctrl-A`, then `X`.
+
+<Stuck />
+
+Otherwise, restart it as usual:
+
+```console
+# reboot
+```
+
+## Further reading
+
+- The kernel documentation on [self-protection](https://docs.kernel.org/security/self-protection.html) explains why the kernel keeps its own memory and the memory of programs apart.
+
+<Next question="How can the kernel read a program's memory safely?" href="/foundations/talking-to-user-space/copying-from-a-program/" page="4.4 Copying from a program">
+
+The address was correct, but the kernel may not read the memory of a program without saying so.
+
+</Next>

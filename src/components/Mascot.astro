@@ -1,0 +1,20 @@
+---
+// The mascot of the book: a root.
+---
+
+<svg viewBox="0 0 80 96" aria-hidden="true">
+	<path class="leaf" d="M40 34C38 22 30 12 20 10c0 10 8 20 20 24zM40 34c2-12 10-22 20-24 0 10-8 20-20 24zM40 34C35 22 35 12 40 3c5 9 5 19 0 31z" />
+	<path class="body" d="M40 32c17 0 25 9 25 21 0 15-14 22-20 30-2 3-3 6-5 10-2-4-3-7-5-10-6-8-20-15-20-30 0-12 8-21 25-21z" />
+	<path class="line" d="M17 62c5 1 8 1 11 0M54 70c-3 1-5 1-8 0" />
+	<circle class="eye" cx="32" cy="50" r="3" /><circle class="eye" cx="48" cy="50" r="3" />
+	<path class="line" d="M37 58c2 2 4 2 6 0" />
+</svg>
+
+<style>
+	/* The same colours in both themes: with light lines and eyes, the face looks like a negative. */
+	svg { --ink: #1b1c21; flex: none; width: 3.75rem; height: 4.5rem; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+	.body { fill: #d2423a; }
+	.leaf { fill: #fff; }
+	.line { fill: none; }
+	.eye { fill: var(--ink); stroke: none; }
+</style>

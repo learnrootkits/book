@@ -1,0 +1,152 @@
+---
+title: Two ways in
+description: Give each call its own memory, and cover the second system call that makes folders.
+draft: true
+---
+
+import Call from '../../../../components/Call.astro';
+import Next from '../../../../components/Next.astro';
+import Opener from '../../../../components/Opener.astro';
+
+The hook works for one folder at a time. Two problems are left: a second call that runs at the same moment, and a second system call that also makes folders.
+
+<Opener of="two-ways-in" />
+
+## One slot per call
+
+`intercepted` is a single variable for the whole module. A computer has several cores, and two programs can run `mkdir` at the same time. Their entry handlers then write the same variable, and one call's return handler can read what the other call just stored. The wrong request gets hidden, or the right one doesn't.
+
+A kretprobe can keep a separate piece of memory for each call in flight. We say how big it is with `data_size`, and reach it through `probe->data`. The flag moves into a small structure, one per call:
+
+<Call
+	name="struct kretprobe"
+	kind="Kernel structure"
+	does="Describes a hook that runs at both the entry and the return of a function."
+	header="linux/kprobes.h"
+	code={'struct kretprobe { `.entry_handler`, `.handler`, `.data_size`, `.maxactive` }'}
+	args={[
+		{ name: 'entry handler', text: 'Runs before the function.' },
+		{ name: 'return handler', text: 'Runs when the function returns.' },
+		{ name: 'slot size', text: 'Bytes of private memory kept for each call, reached through probe->data.' },
+		{ name: 'at once', text: 'How many calls can be inside the function at the same time.' },
+	]}
+	source={{
+		snippet: 'kretprobe',
+		note: 'kp is the entry point. handler and entry_handler are the two callbacks; data_size and maxactive size and count the per-call slots.',
+		mark: ['kretprobe_handler_t handler;', 'kretprobe_handler_t entry_handler;', 'int maxactive;', 'size_t data_size;'],
+	}}
+/>
+
+## The other way in
+
+A program can also make a folder with the `mkdirat` system call. Chapter 2 showed one slip past a hook that was only on `mkdir`. We cover it with a second probe, on `__x64_sys_mkdirat`. Its name sits in the register `si` instead of `di`, so it has its own entry handler. Both hand the name to one shared function:
+
+```c title="main.c"
+struct rk_call {
+	bool intercepted;
+};
+
+static int intercept(struct kretprobe_instance *probe, const char __user *name)
+{
+	struct rk_call *call = (struct rk_call *)probe->data;
+	char folder[128];
+
+	call->intercepted = false;
+	if (!rk_state_is_active(state))
+		return 0;
+	if (strncpy_from_user(folder, name, sizeof(folder)) <= 0)
+		return 0;
+	if (strncmp(folder, "rklings.", 8) != 0)
+		return 0;
+
+	put_user('\0', (char __user *)name);
+	call->intercepted = true;
+	return 0;
+}
+
+static int on_mkdir(struct kretprobe_instance *probe, struct pt_regs *regs)
+{
+	struct pt_regs *args = (struct pt_regs *)regs_get_kernel_argument(regs, 0);
+	return intercept(probe, (const char __user *)args->di);
+}
+
+static int on_mkdirat(struct kretprobe_instance *probe, struct pt_regs *regs)
+{
+	struct pt_regs *args = (struct pt_regs *)regs_get_kernel_argument(regs, 0);
+	return intercept(probe, (const char __user *)args->si);
+}
+
+static int on_return(struct kretprobe_instance *probe, struct pt_regs *regs)
+{
+	struct rk_call *call = (struct rk_call *)probe->data;
+
+	if (call->intercepted)
+		regs_set_return_value(regs, 0);
+	return 0;
+}
+```
+
+## Owning both probes
+
+There are two probes now, one per system call, each with a slot for every call and room for a few at once:
+
+```c title="main.c"
+static struct kretprobe mkdir_probe = {
+	.kp.symbol_name = "__x64_sys_mkdir",
+	.entry_handler = on_mkdir,
+	.handler = on_return,
+	.data_size = sizeof(struct rk_call),
+	.maxactive = 8,
+};
+
+static struct kretprobe mkdirat_probe = {
+	.kp.symbol_name = "__x64_sys_mkdirat",
+	.entry_handler = on_mkdirat,
+	.handler = on_return,
+	.data_size = sizeof(struct rk_call),
+	.maxactive = 8,
+};
+```
+
+`rk_init` turns on both, and undoes the first if the second fails. `rk_exit` turns them off in the other order.
+
+<Call
+	name="register_kretprobe"
+	does="Turns on a kretprobe: finds the function and puts the hook in place."
+	header="linux/kprobes.h"
+	code={'register_kretprobe(`&mkdir_probe`)'}
+	args={[{ name: 'the probe', text: 'The kretprobe to install.' }]}
+	returns="Zero on success, or a negative number, for example when the function name is unknown."
+/>
+
+```c title="main.c"
+	error = register_kretprobe(&mkdir_probe);
+	if (error)
+		goto destroy_state;
+
+	error = register_kretprobe(&mkdirat_probe);
+	if (error) {
+		unregister_kretprobe(&mkdir_probe);
+		goto destroy_state;
+	}
+```
+
+Build it, and check that both probes are in place:
+
+```console
+# cd /root/code/rklings
+# make
+# insmod ./rklings.ko
+# grep -c mkdir /sys/kernel/debug/kprobes/list
+2
+```
+
+Two hooks, on the two functions that make folders. The rootkit now catches both system calls.
+
+A program can still get past it with *io_uring*, an interface that takes requests from shared memory. Its code for new folders calls `filename_mkdirat` directly, so neither of our hooks runs.
+
+<Next question="How would someone find this hook?" href="/access/intercepting-a-function/catching-it/" page="5.5 Catching it">
+
+The module changes what the kernel reports. That is powerful, and it leaves marks of its own.
+
+</Next>

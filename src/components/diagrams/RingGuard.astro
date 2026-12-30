@@ -1,0 +1,48 @@
+---
+// The four rings of an x86 processor. Each ring is a circle with a thick border.
+import Steps from '../Steps.astro';
+const arrow = 'url(#ring-guard-arrow)';
+const rings = [{ n: 3, r: 156, w: 48 }, { n: 2, r: 114, w: 36 }, { n: 1, r: 78, w: 36 }];
+const rules = ["Use the program's memory", "Use the kernel's memory", 'Choose another page table'];
+---
+
+<Steps
+	slug="ring-guard"
+	title="The four protection rings"
+	desc="Four rings around each other. The kernel runs in ring 0, in the middle, and may do everything. Programs run in ring 3, on the outside, and may only use their own memory. Linux doesn't use rings 1 and 2. When a program tries to read the kernel's memory, the processor refuses."
+	height={392}
+	phone={584}
+	tabs={['The kernel runs', 'A program runs', "The program reads the kernel's memory"]}
+	steps={[
+		["Ring 0 may do everything", "The kernel can use all the memory, which includes the page tables of every program."],
+		["Ring 3 may do much less", "Before it starts a program, the kernel switches the processor to ring 3. The program can only use its own memory."],
+		["The processor refuses", "The program is in ring 3, and this memory is only for ring 0. The processor switches to ring 0 and runs a function in the kernel, which ends the program."],
+	]}
+>
+	<g class="rings">{rings.map((r) => <g><circle class="band" cx="200" cy="196" r={r.r} stroke-width={r.w} />{r.n === 3 && <circle class="band on" data-at="2 3" cx="200" cy="196" r={r.r} stroke-width={r.w} />}</g>)}
+	<circle class="disc" cx="200" cy="196" r="60" /><circle class="disc on" data-at="1" cx="200" cy="196" r="60" />
+	{[60, 96, 132, 180].map((r) => <circle class="edge" cx="200" cy="196" r={r} />)}
+	{rings.map((r) => <g class:list={{ outer: r.n === 3 }}><text class="name mid" x="200" y={201 - r.r}>{`Ring ${r.n}`}</text><text class="mid" x="200" y={201 + r.r}>{r.n === 3 ? 'programs' : 'not used'}</text></g>)}
+	<g class="inner"><text class="name mid" x="200" y="194">Ring 0</text><text class="mid" x="200" y="214">the kernel</text></g>
+	<path class="wire" data-at="3" d="M356,196 H280" /><path class="no" data-at="3" d="M260,188 l16,16 M276,188 l-16,16" /></g>
+
+	<g class="rules"><text class="name" x="432" y="92">What the processor allows</text>
+	{rules.map((t, i) => <g>
+		<rect class="node" data-at="1 2 3" x="432" y={112 + 60 * i} width="264" height="48" />{i === 1 && <rect class="ring" data-at="3" x="432" y="172" width="264" height="48" />}
+		<text x="484" y={141 + 60 * i}>{t}</text>
+		<path class="yes" data-at={i ? '1' : '1 2 3'} d={`M450,${137 + 60 * i} l6,6 l12,-13`} />
+		{i > 0 && <path class="no" data-at="2 3" d={`M452,${129 + 60 * i} l14,14 M466,${129 + 60 * i} l-14,14`} />}
+	</g>)}</g>
+</Steps>
+
+<style>
+	:global(.narrow) .rings { transform: translate(-12px, -8px) scale(0.96); }
+	:global(.narrow) .rules { transform: translate(-384px, 296px); }
+	.band { fill: none; stroke: none; }
+	.disc { fill: none; }
+	.band.on { stroke: var(--red); }
+	.disc.on { fill: var(--red); }
+	:global(svg:has(.band.on:not(.off))) .outer text, :global(svg:has(.disc.on:not(.off))) .inner text { fill: #fff; }
+	.edge { fill: none; stroke: var(--sl-color-white); stroke-width: 2; }
+	.yes { fill: none; stroke: var(--sl-color-white); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+</style>

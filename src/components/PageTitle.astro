@@ -1,0 +1,37 @@
+---
+// The title of a page. A glossary page also shows its other name, its technique in MITRE ATT&CK, and its definition.
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+import Crumbs from './Crumbs.astro';
+import { listPages } from '../middleware';
+const { entry: { data }, sidebar } = Astro.locals.starlightRoute;
+// The home page offers to continue here. The introduction and the glossary aren't places to come back to.
+const path = Astro.url.pathname;
+const place = !/^\/(introduction|glossary)\//.test(path) && listPages(sidebar).find((p) => p.href === path)?.label;
+---
+
+<Crumbs />
+{data.words ? (
+	<header class="term-head">
+		<div><h1 id="_top">{data.title}</h1>{data.also && <p>{data.also}</p>}</div>
+		<div class="tags" data-pagefind-ignore>{data.attack?.map((id) => <a href={`https://attack.mitre.org/techniques/${id.replace('.', '/')}/`} title="This technique in MITRE ATT&CK">ATT&CK {id}</a>)}</div>
+	</header>
+	<p class="term-short">{data.description?.replaceAll("'", '’')}</p>
+) : <Default />}
+
+{place && <script is:inline define:vars={{ path, place }}>try { localStorage.setItem('place', JSON.stringify({ path, place })); } catch {}</script>}
+
+<script>
+	import '../scripts/heading-link';
+</script>
+
+<style>
+	/* The breadcrumb is close to its title, which has a larger margin of its own. */
+	:global(nav[aria-label='Breadcrumb'] + h1) { margin-top: 0.4rem; }
+	.term-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-top: 0.4rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+	h1 { margin: 0; font-size: var(--sl-text-h1); line-height: 1.1; color: var(--sl-color-white); }
+	.term-head p { margin: 0.4rem 0 0; font-family: var(--sl-font-mono); font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+	.tags { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }
+	a { padding: 0.5rem 0.75rem; border: 1px solid var(--line); font-family: var(--sl-font-mono); font-size: var(--sl-text-xs); font-weight: 600; color: var(--sl-color-gray-2); text-decoration: none; }
+	a:hover { color: var(--sl-color-accent); }
+	.term-short { margin: 1.5rem 0 0; font-size: 1.25rem; font-weight: 600; line-height: 1.55; color: var(--sl-color-white); text-wrap: pretty; }
+</style>

@@ -1,0 +1,35 @@
+---
+// A card that opens a video on YouTube in a new tab, so that the reader keeps their page.
+interface Props { id: string; title: string; author: string; length: string }
+const { id, title, author, length } = Astro.props;
+---
+
+<div class="video not-content">
+	<a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener" aria-label={`Watch on YouTube in a new tab: ${title}, by ${author}, ${length}`}>
+		<span class="pic">
+			<img src={`https://i.ytimg.com/vi/${id}/hq720.jpg`} alt="" width="1280" height="720" loading="lazy" referrerpolicy="no-referrer" />
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>
+			<span class="len">{length}</span>
+		</span>
+		<span class="txt"><b>{title}</b><span class="by">{author}</span><span class="about"><slot /></span></span>
+	</a>
+</div>
+
+<style>
+	.video { display: block; margin-block: 1.5rem; overflow: hidden; border: 1px solid var(--line); }
+	a { display: grid; color: var(--sl-color-text); text-decoration: none; }
+	.pic { position: relative; display: block; aspect-ratio: 16 / 9; }
+	img { display: block; width: 100%; height: 100%; object-fit: cover; }
+	svg { position: absolute; inset: 0; width: 3.5rem; height: 3.5rem; margin: auto; padding: 0.75rem; background: var(--red); fill: #fff; }
+	a:hover svg, a:focus-visible svg { background: #15161a; }
+	a:focus-visible { outline-offset: -3px; }
+	.len { position: absolute; right: 0.5rem; bottom: 0.5rem; padding: 0.1rem 0.4rem; background: #15161a; color: #fff; font-size: var(--sl-text-xs); }
+	.txt { display: grid; align-content: center; gap: 0.25rem; padding: 1rem 1.25rem; line-height: 1.5; }
+	b { color: var(--sl-color-white); }
+	.by { color: var(--sl-color-gray-3); font-size: var(--sl-text-sm); }
+	.about { margin-top: 0.25rem; }
+	@media (min-width: 40rem) {
+		a { grid-template-columns: 45% 1fr; }
+		.pic { align-self: center; }
+	}
+</style>

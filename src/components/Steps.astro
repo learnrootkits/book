@@ -1,0 +1,206 @@
+---
+// One drawing, used in one of three ways:
+//   by default  the reader steps through it, or plays it. Only for things that happen in this order.
+//   tabs        one tab for each step, for cases to compare
+//   no steps    a picture
+//
+// Every drawing is 720 wide, and has a version for phones that is 360 wide, `phone` high. It's in the slot named phone.
+// Without that slot, the phone gets the same drawing, and the CSS of the figure moves its parts with .narrow.
+//
+// In the SVG:
+//   data-at="2 3"     show the element only at steps 2 and 3
+//   data-carry="7"    a .wire that takes this value along while it's drawn
+//   data-then         a .wire that waits for the ones before it
+//   data-now          a .name that changes at once. The others change when the wires have arrived.
+//   data-late         anything else that waits for the wires
+//   data-stay         something that leaves only when the wires have arrived, such as memory that is freed
+// `code` puts a listing above the drawing. `run` says which lines run at a step: '3', '3-4', or
+// '5 7' for a jump from line 5 to line 7. A line with only … stands for lines that are left out.
+import { Code } from 'astro:components';
+import Controls from './Controls.astro';
+import Says, { type Say } from './Says.astro';
+interface Listing { file: string; text: string; run: Record<number, string>; at?: string; lang?: 'c' | 'shellsession' }
+interface Props { slug: string; title: string; desc: string; height: number; phone: number; steps?: Say[]; code?: Listing[]; tabs?: string[] }
+const { slug, title, desc, height, phone, steps = [], code = [], tabs } = Astro.props;
+const wide = await Astro.slots.render('default');
+const narrow = Astro.slots.has('phone') ? await Astro.slots.render('phone') : wide;
+const versions = [
+	{ kind: 'wide', id: slug, box: `0 0 720 ${height}`, html: wide },
+	{ kind: 'narrow', id: `${slug}-phone`, box: `0 0 360 ${phone}`, html: narrow.replaceAll(`#${slug}-arrow`, `#${slug}-phone-arrow`) },
+];
+const themes = { light: 'night-owl-light', dark: 'night-owl' } as const;
+---
+
+<step-figure class="dg fig not-content">
+	{tabs && <div class="bar-top" role="group" aria-label={title}>{tabs.map((t, i) => <button type="button" class="tab" aria-pressed={String(i === 0)}>{t}</button>)}</div>}
+	{code.length > 0 && <div class="srcs">{code.map((c) => (
+		<div class="src" data-at={c.at} data-run={JSON.stringify(c.run)} tabindex="0" role="group" aria-label={`Code in ${c.file}`}>
+			<span class="file">{c.file}</span>
+			<div class="lines"><i class="bar"></i><Code code={c.text} lang={c.lang ?? 'c'} themes={themes} defaultColor={false} /></div>
+		</div>
+	))}</div>}
+	<div class="draw">{versions.map(({ kind, id, box, html }) => (
+		<svg class={kind} viewBox={box} role="img" aria-labelledby={`${id}-title ${id}-desc`}>
+			<title id={`${id}-title`}>{title}</title>
+			<desc id={`${id}-desc`}>{desc}</desc>
+			<defs><marker id={`${id}-arrow`} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" /></marker></defs>
+			<Fragment set:html={html} />
+		</svg>
+	))}</div>
+	{!tabs && steps.length > 0 && <Controls min={1} max={steps.length} label={`Step in the figure: ${title}`} />}
+	{steps.length > 0 && <Says steps={steps} plain={!!tabs} />}
+</step-figure>
+
+<script>
+	import { calm, player } from '../scripts/player';
+
+	const NS = 'http://www.w3.org/2000/svg';
+	const START = 180, DRAW = 520, CARRY = 900;
+	const LEAVE = 100; // the same time as in .fig .off
+	const ease = 'cubic-bezier(0.45, 0, 0.2, 1)';
+
+	class StepFigure extends HTMLElement {
+		undo: (() => void)[] = [];
+
+		connectedCallback() {
+			// The version that the CSS shows at this width
+			const svgs = [...this.querySelectorAll<SVGSVGElement>('.draw > svg')];
+			const shown = () => svgs.find((s) => s.getBoundingClientRect().width) ?? svgs[0];
+			const range = this.querySelector<HTMLInputElement>('.ctl input');
+			const tabs = [...this.querySelectorAll<HTMLButtonElement>('.tab')];
+			const parts = [...this.querySelectorAll<SVGElement | HTMLElement>('[data-at]')];
+			const says = [...this.querySelectorAll('.say')];
+			const on = (p: Element, n: number) => p.getAttribute('data-at')!.split(' ').includes(String(n));
+			let was = 0;
+
+			const draw = (n: number, forward: boolean) => {
+				this.undo.forEach((f) => f());
+				this.undo = [];
+				const svg = shown();
+				const comes = parts.filter((p) => (svg.contains(p) || !p.closest('.draw')) && on(p, n) && (!was || n === 1 || !on(p, was)));
+				const end = forward ? this.move(svg, comes, this.runCode(n, true)) : (this.runCode(n, false), 0);
+				const waits = (p: Element) => p.matches('text.name:not([data-now]), [data-late]');
+				const news = comes.filter(waits).map((p) => p.getBoundingClientRect());
+				// An old value stays until the new one arrives in the same place. Everything else that leaves, leaves at once.
+				const replaced = (p: Element) => {
+					const a = p.getBoundingClientRect();
+					return !tabs.length && news.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom);
+				};
+				for (const p of parts) {
+					const here = on(p, n), late = end && (here ? waits(p) : p.matches('[data-stay]') || (waits(p) && replaced(p)));
+					p.style.transitionDelay = late ? `${here ? end : end - LEAVE}ms` : '';
+					p.classList.toggle('off', !on(p, n));
+					if (late && comes.includes(p)) this.play(p, [{ opacity: 0, transform: `scale(${p.matches('[data-late]') ? 1.1 : 1.5})` }, { opacity: 1, transform: 'none' }], { duration: 420, delay: end, easing: 'cubic-bezier(0.2, 1.4, 0.4, 1)' });
+				}
+				this.contrast(svg, n, on);
+				says.forEach((s, i) => s.toggleAttribute('hidden-step', i !== n - 1));
+				range?.setAttribute('aria-valuetext', says[n - 1].querySelector('.t')!.textContent!);
+				tabs.forEach((t, i) => t.setAttribute('aria-pressed', String(i === n - 1)));
+				was = n;
+				return end;
+			};
+			if (range) player(this, draw);
+			else if (tabs.length) draw(1, false);
+			else this.contrast(shown(), 1, on);
+			const saysEl = this.querySelector<HTMLElement>('.says');
+			tabs.forEach((t, i) => t.addEventListener('click', () => {
+				was = 0;
+				draw(i + 1, !calm());
+				// The figure is tall, so the caption sits below the fold. Bring it into view so the reader sees the text for the tab they picked.
+				saysEl?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+			}));
+			this.classList.add('ready');
+			let last = shown();
+			new ResizeObserver(() => { if (last !== (last = shown())) this.contrast(last, was || 1, on); }).observe(this);
+		}
+
+		// The name in a red box is red. A text that leaves keeps its colour, because it's still in view for a moment.
+		contrast(svg: SVGSVGElement, n: number, on: (p: Element, n: number) => boolean) {
+			const here = (p: Element): boolean => { const at = p.closest('[data-at]'); return !at || (on(at, n) && here(at.parentElement!)); };
+			const reds = [...svg.querySelectorAll<SVGRectElement>('.focal')].filter(here).map((r) => r.getBBox());
+			for (const text of [...svg.querySelectorAll('text')].filter(here)) {
+				const b = text.getBBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+				text.classList.toggle('on-red', reds.some((r) => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height));
+			}
+		}
+
+		play(el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+			const a = el.animate(frames, { fill: 'backwards', ...options });
+			this.undo.push(() => a.cancel());
+			return a;
+		}
+
+		// Moves the bar to the lines that run at step n. Returns when the drawing may start.
+		runCode(n: number, moving: boolean) {
+			let start = START;
+			for (const src of this.querySelectorAll<HTMLElement>('.src')) {
+				const lines = [...src.querySelectorAll<HTMLElement>('.line')];
+				const bar = src.querySelector<HTMLElement>('.bar')!;
+				const stops = (JSON.parse(src.dataset.run!)[n] ?? '').split(' ').filter(Boolean);
+				const go = (stop?: string) => {
+					const [a, b = a] = (stop ?? '').split('-').map(Number);
+					src.classList.toggle('running', !!stop);
+					lines.forEach((l, i) => l.classList.toggle('now', !!stop && i + 1 >= a && i + 1 <= b));
+					if (!stop) return;
+					bar.style.transform = `translateY(${lines[a - 1].offsetTop}px)`;
+					bar.style.height = `${lines[b - 1].offsetTop + lines[b - 1].offsetHeight - lines[a - 1].offsetTop}px`;
+				};
+				if (!moving) { go(stops.at(-1)); continue; }
+				go(stops[0]);
+				stops.slice(1).forEach((s: string, i: number) => { const t = setTimeout(go, 750 * (i + 1), s); this.undo.push(() => clearTimeout(t)); });
+				if (stops.length) start = Math.max(start, 420 + 750 * (stops.length - 1));
+			}
+			return start;
+		}
+
+		// Draws the wires that appear, with what they carry. Returns when the last one has arrived.
+		move(svg: SVGSVGElement, comes: Element[], start: number) {
+			const wires = comes.flatMap((p) => (p.matches('.wire') ? [p] : [...p.querySelectorAll('.wire')])) as SVGPathElement[];
+			const crosses = comes.flatMap((p) => (p.matches('.no') ? [p] : [...p.querySelectorAll('.no')]));
+			let from = start, end = start;
+			for (const w of wires) {
+				if (w.closest('[data-at].off') && w.closest('[data-at]') !== w && !comes.includes(w.closest('[data-at]')!)) continue;
+				if ('then' in w.dataset) from = end;
+				const length = w.getTotalLength();
+				const time = { duration: w.dataset.carry ? CARRY : DRAW, delay: from, easing: ease };
+				w.classList.add('drawing');
+				const done = () => w.classList.remove('drawing');
+				this.undo.push(done);
+				this.play(w, [{ strokeDasharray: `${length}`, strokeDashoffset: `${length}` }, { strokeDasharray: `${length}`, strokeDashoffset: '0' }], time).finished.then(done, () => {});
+				if (w.hasAttribute('marker-end')) this.carry(svg, w, length, time);
+				end = Math.max(end, from + time.duration);
+			}
+			for (const c of crosses) this.play(c, [{ opacity: 0, transform: 'scale(2)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: end, easing: 'ease-out' });
+			return wires.length ? end : comes.length || start > START ? start : 0;
+		}
+
+		carry(svg: SVGSVGElement, wire: SVGPathElement, length: number, time: KeyframeAnimationOptions) {
+			const g = document.createElementNS(NS, 'g');
+			g.setAttribute('class', 'carry');
+			g.setAttribute('aria-hidden', 'true');
+			const shape = document.createElementNS(NS, wire.dataset.carry ? 'rect' : 'circle');
+			g.append(shape);
+			svg.append(g);
+			if (wire.dataset.carry) {
+				const text = document.createElementNS(NS, 'text');
+				text.textContent = wire.dataset.carry;
+				text.setAttribute('y', '5');
+				g.append(text);
+				const w = text.getComputedTextLength() + 18;
+				for (const [k, v] of Object.entries({ x: -w / 2, y: -13, width: w, height: 26 })) shape.setAttribute(k, String(v));
+			} else shape.setAttribute('r', '4.5');
+			const frames = Array.from({ length: 33 }, (_, i) => {
+				const p = wire.getPointAtLength((length * i) / 32);
+				return { transform: `translate(${p.x}px, ${p.y}px)`, opacity: i === 0 || i === 32 ? 0 : 1 };
+			});
+			this.undo.push(() => g.remove());
+			this.play(g, frames, time).finished.then(() => g.remove(), () => {});
+		}
+	}
+	customElements.define('step-figure', StepFigure);
+</script>
+
+<style is:global>
+	/* Without this, a part that arrives grows from the corner of the drawing instead of its own center. */
+	.fig [data-late] { transform-box: fill-box; transform-origin: center; }
+</style>

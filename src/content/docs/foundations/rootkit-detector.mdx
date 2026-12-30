@@ -1,0 +1,154 @@
+---
+title: "Project: a rootkit detector"
+description: Finish check.sh, then run it while the rootkit is loaded, hidden from lsmod, and gone.
+next: false
+---
+
+import ModuleTraces from '../../../components/diagrams/ModuleTraces.astro';
+import Next from '../../../components/Next.astro';
+import Opener from '../../../components/Opener.astro';
+
+By now `check.sh`, which we started in [Catching it](/foundations/first-kernel-module/what-it-leaves-behind/), asks three questions. Is a module loaded that Ubuntu didn't sign? Was a function hooked? Does a file in `/proc` accept orders? Each one prints a line only when the answer is yes, so a clean system says nothing.
+
+<Opener of="rootkit-detector" />
+
+In this project you add the last three questions, then run the finished script across the whole life of the rootkit: while it is loaded, while it is hidden from `lsmod`, and after it is gone.
+
+## Completing the script
+
+Each new question compares two answers that should agree. This is the cross-view from [Catching a hidden process](/foundations/meet-the-kernel/catching-a-hidden-process/), and a difference is a finding:
+
+- A module is missing when the mark on the kernel still contains 8192, the number for `E`, but no module in `/sys/module` carries that letter.
+- A module is hidden when it has a folder in `/sys/module`, but no line in `/proc/modules`.
+- A process is hidden when it answers a signal, but `ps` doesn't list it. `unhide checkkill` tests every PID for this.
+
+Add the three blocks to `check.sh`:
+
+```bash title="check.sh" ins={6-9, 17-21, 23-24}
+# Every line that this script prints is a finding.
+
+# Is a module loaded that Ubuntu didn't sign?
+grep -l E /sys/module/*/taint | sed 's/^/unsigned module: /'
+
+# Did a module mark the kernel, and then disappear?
+if [ $(($(cat /proc/sys/kernel/tainted) & 8192)) != 0 ] && ! grep -q E /sys/module/*/taint; then
+	echo "missing module: the kernel is marked, but no module is"
+fi
+
+# Was a function hooked?
+grep -o '^\S*' /sys/kernel/tracing/touched_functions | grep -v '^bpf_lsm_' | sed 's/^/hooked function: /'
+
+# Does a file in /proc accept orders?
+find /proc -maxdepth 1 -type f -perm /222 ! -name mtrr ! -name latency_stats ! -name sysrq-trigger | sed 's/^/writable file: /'
+
+# Is a module hidden from lsmod?
+cd /sys/module
+for name in $(dirname */initstate); do
+	grep -q "^$name " /proc/modules || echo "hidden module: $name"
+done
+
+# Is a process hidden from ps?
+unhide checkkill | grep HIDDEN
+```
+
+Only a module that was loaded has a file named `initstate`. The loop takes the names of the folders that have one, so it skips the parts that are built into the kernel.
+
+## A clean system
+
+Restart the virtual machine, so that nothing from the earlier pages is left in the kernel:
+
+```console
+# reboot
+```
+
+When the prompt is back, run the script:
+
+```console
+# sh /root/code/check.sh
+```
+
+It prints nothing. The taint is 0, the only writable files in `/proc` are the three that belong to the kernel, and the only hooked function is the one that `systemd` hooks at every start, which the script skips.
+
+## The module loaded
+
+Load the rootkit, and run the script again:
+
+```console
+# insmod /root/code/rklings/rklings.ko
+# sh /root/code/check.sh
+unsigned module: /sys/module/rklings/taint
+hooked function: __x64_sys_mkdir
+writable file: /proc/rklings
+```
+
+Someone who had never heard of `rklings` now has its name, the function that it hooked, and the file that controls it.
+
+## Hidden from lsmod
+
+A rootkit hides from `lsmod` by taking itself out of the kernel's list. The bind mount from [Processes](/foundations/meet-the-kernel/processes/) has the same effect, and it needs no kernel code.
+
+Write a copy of the list without our module, and put it on top of the real one:
+
+```console
+# grep -v '^rklings ' /proc/modules > /tmp/modules
+# mount --bind /tmp/modules /proc/modules
+# lsmod | grep rklings
+```
+
+`lsmod` no longer shows the module. Run the script:
+
+```console
+# sh /root/code/check.sh
+unsigned module: /sys/module/rklings/taint
+hooked function: __x64_sys_mkdir
+writable file: /proc/modules
+writable file: /proc/rklings
+hidden module: rklings
+```
+
+The three lines from before are still there, and the new check found the hidden module. `writable file: /proc/modules` is new too, and it comes from the cover: the real file can only be read, but the one mounted on top of it is an ordinary file that accepts writes.
+
+Hiding the module from one place didn't change the others:
+
+<ModuleTraces />
+
+The last question stays silent, because we haven't hidden a process. Our rootkit learns to do that later in the book.
+
+## After it's gone
+
+Take the cover away, remove the module, and run the script one last time:
+
+```console
+# umount /proc/modules
+# rmmod rklings
+# sh /root/code/check.sh
+missing module: the kernel is marked, but no module is
+hooked function: __x64_sys_mkdir
+```
+
+Two lines remain:
+
+- `missing module`: the kernel is still tainted, but no module carries the mark.
+- `hooked function`: `touched_functions` names every function that was hooked since the last restart.
+
+So the script still knows that a module was here. The [journal](/foundations/first-kernel-module/what-it-leaves-behind/) can give you its name, if it was the first one to taint the kernel since the restart.
+
+## What it still misses
+
+Every line of the script asks the kernel a question, and a rootkit runs inside the kernel, so it can change the answers. To make the script find nothing, it has to change every answer that gives it away. Later parts of the book change some of them.
+
+The script also misses what isn't a module. *eBPF* is the part of the kernel that runs small programs, such as the ones that `bpftrace` loads. They have no folder in `/sys/module`, and one that is attached to a tracepoint doesn't hook a function either, so the script can't see it. You list these programs with `bpftool prog show`.
+
+To check a system without trusting its kernel, an investigator copies its memory and compares the same lists in the copy. Volatility, a common tool for this, has a plugin named `check_modules` that compares the module list with `/sys/module`, as our loop does, and another that lists the ftrace hooks.
+
+## Further reading
+
+- Joseph Kong, *Designing BSD Rootkits*, chapter 7, looks for the hooks that the book itself installed.
+- Michael Hale Ligh et al., *The Art of Memory Forensics*, chapter 26, finds the rootkit KBeast with the same comparison.
+- The source of Volatility's [check_modules](https://volatility3.readthedocs.io/en/latest/_modules/volatility3/plugins/linux/malware/check_modules.html) is short enough to read.
+
+<Next question="Can the hook change what a program sees, not just act on a name?" page="Part II is coming soon.">
+
+Our module recognizes a folder name and gives root. To hide a file, the hook has to do more: it has to change the answer a program gets back. That is where Part II begins.
+
+</Next>

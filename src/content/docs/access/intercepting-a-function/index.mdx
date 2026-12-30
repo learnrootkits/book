@@ -1,0 +1,27 @@
+---
+title: Intercepting a function
+description: Make a system call do something other than what it was asked, from inside the kernel.
+draft: true
+---
+
+import Next from '../../../../components/Next.astro';
+
+Until now, our module has watched. The hook runs when a program creates a folder, reads a name, and lets the kernel finish the work. The folder still appears.
+
+In this chapter the hook starts to change what the kernel does. When a program asks for a folder whose name begins with `rklings.`, no folder is made, and the program is told that it worked.
+
+That one move, changing the result of a system call from inside the kernel, is what the rest of the rootkit stands on. Here we build the interception and keep it harmless. Later chapters give the name a meaning and use it to take control.
+
+We'll build it in these steps:
+
+1. [Reading the request](/access/intercepting-a-function/reading-the-request/): find the name of the folder, not just the name of the program.
+2. [Copying the name](/access/intercepting-a-function/copying-the-name/): bring it into the kernel without trusting the program's memory.
+3. [Changing the answer](/access/intercepting-a-function/changing-the-answer/): run after the kernel's function as well as before it, and replace what it returns.
+4. [Two ways in](/access/intercepting-a-function/two-ways-in/): cover the other system call that makes folders, and the calls that run at the same moment.
+5. [Catching it](/access/intercepting-a-function/catching-it/): find the hook, and the folder that was promised but never made.
+
+<Next question="Where does the kernel keep the name a program asked for?" href="/access/intercepting-a-function/reading-the-request/" page="5.1 Reading the request">
+
+Our hook already runs for every `mkdir`. So far it has read only the name of the program, with `current->comm`.
+
+</Next>

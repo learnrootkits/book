@@ -1,0 +1,56 @@
+---
+// The lines are those of leak.c. One place stands for the 4 MB.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const used = [0, 1, 2, 5, 6, 13]; // by other parts of the kernel
+const cells = Array.from({ length: 16 }, (_, i) => i);
+const arrow = 'url(#lost-address-arrow)';
+const code = [{
+	file: 'leak.c',
+	text: 'static int leak_init(void)\n{\n\tvoid *memory = kzalloc(4 * 1024 * 1024, GFP_KERNEL);\n…\n\treturn 0;\n}\n\nstatic void leak_exit(void)\n{\n}',
+	run: { 1: '3', 2: '5 6', 3: '8-10' },
+}];
+---
+
+<Steps
+	slug="lost-address"
+	title="How the address is lost"
+	desc="kzalloc reserves 4 MB and returns the address, which leak_init keeps in its variable memory. When leak_init returns, its variables are gone, and the address with them. When leak_exit runs, it has no address to pass to kfree, so the 4 MB stay reserved."
+	height={256}
+	phone={348}
+	code={code}
+	steps={[
+		["The address is in a variable of leak_init", "`kzalloc` reserves the 4 MB and returns their address. This variable is the only place where the address is written down."],
+		["leak_init returns", "The variables of a function only exist while it runs. `memory` is gone, and the address with it."],
+		["leak_exit has nothing to free", "`kfree` needs the address, and nobody has it anymore. The module leaves, and the 4 MB stay reserved."],
+	]}
+>
+	<rect class="node" data-at="1" x="40" y="16" width="280" height="80" /><rect class="zone" data-at="2 3" x="40" y="16" width="280" height="80" />
+	<text class="code name" x="60" y="42">leak_init</text>
+	<g data-at="1"><text class="code" x="60" y="74">memory</text><rect class="cell" x="136" y="54" width="164" height="30" /></g><text class="name mid" data-at="1" x="218" y="74">address 9</text>
+	<text data-at="2 3" x="60" y="74">finished, its variables are gone</text>
+	<path class="wire" data-carry="address 9" data-at="1" d="M420,162 V77 Q420,69 412,69 H306" marker-end={arrow} />
+	<g data-at="3"><rect class="focal" x="480" y="16" width="200" height="80" /><text class="code name" x="500" y="42">leak_exit</text><text x="500" y="74">which address?</text></g>
+	{cells.map((i) => <g><rect class="cell" x={40 + 40 * i} y="168" width="40" height="40" />{used.includes(i) && <path class="used" d={`M${40 + 40 * i},188 l20,-20 M${40 + 40 * i},208 l40,-40 M${60 + 40 * i},208 l20,-20`} />}{i === 9 && <rect class="focal" x={40 + 40 * i} y="168" width="40" height="40" />}<text class="mid" x={60 + 40 * i} y="226">{i}</text></g>)}
+	<text class="name mid" data-now data-at="1" x="420" y="194">4M</text><text class="name mid" data-now data-at="2 3" x="420" y="194">?</text>
+	<text x="40" y="250">The kernel's memory</text>
+
+	<Fragment slot="phone">
+		<rect class="node" data-at="1" x="12" y="12" width="336" height="76" />
+		<rect class="zone" data-at="2 3" x="12" y="12" width="336" height="76" />
+		<text class="code name" x="28" y="38">leak_init</text>
+		<g data-at="1"><text class="code" x="28" y="70">memory</text><rect class="cell" x="100" y="50" width="164" height="28" /></g>
+		<text class="name mid" data-at="1" x="182" y="70">address 9</text>
+		<text data-at="2 3" x="28" y="70">finished, its variables are gone</text>
+		<path class="wire" data-carry="address 9" data-at="1" d="M243,164 V84" marker-end={arrow} />
+		{cells.slice(4, 12).map((i) => { const x = 12 + 42 * (i - 4); return <g><rect class="cell" x={x} y="170" width="42" height="42" />{used.includes(i) && <path class="used" d={`M${x},191 l21,-21 M${x},212 l42,-42 M${x + 21},212 l21,-21`} />}{i === 9 && <rect class="focal" x={x} y="170" width="42" height="42" />}<text class="mid" x={x + 21} y="232">{i}</text></g>; })}
+		<text class="name mid" data-now data-at="1" x="243" y="197">4M</text>
+		<text class="name mid" data-now data-at="2 3" x="243" y="197">?</text>
+		<text x="12" y="258">The kernel's memory</text>
+		<Box x={12} y={276} w={336} h={64} name="`leak_exit" sub="which address?" kind="focal" at="3" />
+	</Fragment>
+</Steps>
+
+<style>
+	.used { stroke: var(--sl-color-white); }
+</style>

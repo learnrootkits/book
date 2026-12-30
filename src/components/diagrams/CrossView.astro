@@ -1,0 +1,56 @@
+---
+// The bind mount from processes.mdx: ps goes through /proc, and kill -0 signals the process.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#cross-view-arrow)';
+---
+
+<Steps
+	slug="cross-view"
+	title="Two ways to ask about the same process"
+	desc="ps reads the folder /proc and lists what it finds. kill sends a signal to one process. Before, both find sleep. When an empty folder covers /proc/1500, sleep is missing from the list, but the signal still reaches it."
+	height={332}
+	phone={348}
+	tabs={['Before', 'With the empty folder']}
+	steps={[
+		["Both answers agree", "`ps` finds a folder for `sleep`, and the signal reaches the process."],
+		["The answers are different", "The empty folder covers the one that `ps` reads. The signal doesn't go through `/proc`, so it still reaches the process that `ps` doesn't list."],
+	]}
+>
+	<rect class="node" x="24" y="16" width="300" height="60" /><text class="code name" x="44" y="52">ps</text>
+	<text class="mid" data-at="1" x="220" y="51">bash, sleep</text><text class="mid" data-at="2" x="220" y="51">bash</text>
+	<rect class="node" x="396" y="16" width="300" height="60" /><text class="code name" x="416" y="52">kill -0</text>
+	<text class="end" x="680" y="51">1500 exists</text>
+	<rect class="zone" x="24" y="124" width="672" height="192" /><text class="name" x="44" y="152">Kernel</text>
+	<path class="wire" d="M184,76 V160" marker-end={arrow} /><path class="wire" d="M536,76 V160" marker-end={arrow} />
+	<text x="196" y="106">list of /proc</text><text x="548" y="106">signal to 1500</text>
+	<rect class="node" x="44" y="166" width="280" height="134" /><text class="code name" x="60" y="192">/proc</text>
+	<text class="code" x="68" y="226">1364  bash</text>
+	<text class="code" data-at="1" x="68" y="270">1500  sleep</text>
+	<rect class="focal" data-at="2" x="60" y="244" width="248" height="42" /><text class="mid" data-at="2" x="184" y="270">covered by an empty folder</text>
+	<rect class="node" x="396" y="166" width="280" height="134" /><text class="name" x="412" y="192">Processes</text>
+	<text class="code" x="420" y="226">1364  bash</text><text class="code" x="420" y="270">1500  sleep</text>
+
+	<Fragment slot="phone">
+		<Box x={12} y={12} w={160} h={68} name="`ps" sub="bash, sleep" at="1" />
+		<Box x={12} y={12} w={160} h={68} name="`ps" sub="bash" at="2" />
+		<Box x={188} y={12} w={160} h={68} name="`kill -0" sub="1500 exists" />
+		<Box x={4} y={144} w={352} h={196} kind="zone" />
+		<text class="name" x="20" y="170">Kernel</text>
+		<path class="wire" d="M92,80 V180" marker-end={arrow} />
+		<path class="wire" d="M268,80 V180" marker-end={arrow} />
+		<text x="104" y="108">list of</text>
+		<text x="104" y="126">/proc</text>
+		<text x="280" y="108">signal</text>
+		<text x="280" y="126">to 1500</text>
+		<rect class="node" x="12" y="186" width="160" height="142" />
+		<text class="code name" x="28" y="212">/proc</text>
+		<text class="code" x="28" y="244">1364 bash</text>
+		<text class="code" data-at="1" x="28" y="290">1500 sleep</text>
+		<g data-at="2"><rect class="focal" x="20" y="262" width="144" height="54" /><text class="mid" x="92" y="284">covered by</text><text class="mid" x="92" y="304">an empty folder</text></g>
+		<rect class="node" x="188" y="186" width="160" height="142" />
+		<text class="name" x="204" y="212">Processes</text>
+		<text class="code" x="204" y="244">1364 bash</text>
+		<text class="code" x="204" y="290">1500 sleep</text>
+	</Fragment>
+</Steps>

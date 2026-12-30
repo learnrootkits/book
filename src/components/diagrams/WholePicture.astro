@@ -1,0 +1,45 @@
+---
+// Chapter 1 in one drawing.
+import Steps from '../Steps.astro';
+import Box from '../Box.astro';
+const arrow = 'url(#whole-picture-arrow)';
+const programs = ['Shell', 'Browser', 'Editor'];
+const parts = ['Files', 'Rootkit', 'Programs', 'Network', 'Drivers'];
+---
+
+<Steps
+	slug="whole-picture"
+	title="Where a rootkit fits"
+	desc="Three programs run above the kernel, and all of them use system calls to reach it. Walls separate their memory, a line between ring 3 and ring 0 protects the kernel, and system calls are the way through it. Inside the kernel, the rootkit is one part next to files, programs, network, and drivers, with no walls between them."
+	height={300}
+	phone={320}
+>
+	{programs.map((p, i) => <g><rect class="node" x={40 + 224 * i} y="24" width="192" height="64" /><text class="name mid" x={136 + 224 * i} y="61">{p}</text></g>)}
+	<path class="wall" d="M248,20 V92 M472,20 V92" />
+	<path class="wall" d="M28,140 H280 M440,140 H692" /><text x="28" y="128">Ring 3</text><text x="28" y="162">Ring 0</text>
+	<path class="wire" d="M136,88 V104 H324 V118" marker-end={arrow} /><path class="wire" d="M360,88 V118" marker-end={arrow} /><path class="wire" d="M584,88 V104 H396 V118" marker-end={arrow} />
+	<rect class="node" x="292" y="124" width="136" height="32" /><text class="mid" x="360" y="145">System calls</text><path class="wire" d="M360,156 V174" marker-end={arrow} />
+	<rect class="zone" x="24" y="180" width="672" height="104" /><text class="name" x="44" y="206">Kernel</text>
+	{parts.map((p, i) => <g data-box><rect class={p === 'Rootkit' ? 'focal' : 'node'} x={44 + 128 * i} y="220" width="120" height="44" /><text class="name mid" x={104 + 128 * i} y="248">{p}</text></g>)}
+
+	<Fragment slot="phone">
+		{programs.map((p, i) => <Box x={12 + 116 * i} y={12} w={104} h={52} name={p} />)}
+		<path class="wall" d="M122,8 V68 M238,8 V68" />
+		<path class="wall" d="M4,112 H114 M246,112 H356" />
+		<text x="4" y="102">Ring 3</text>
+		<text x="4" y="133">Ring 0</text>
+		<path class="wire" d="M64,64 V80 H150 V90" marker-end={arrow} />
+		<path class="wire" d="M180,64 V90" marker-end={arrow} />
+		<path class="wire" d="M296,64 V80 H210 V90" marker-end={arrow} />
+		<rect class="node" x="124" y="96" width="112" height="32" />
+		<text class="mid" x="180" y="117">System calls</text>
+		<path class="wire" d="M180,128 V152" marker-end={arrow} />
+		<rect class="zone" x="4" y="158" width="352" height="154" />
+		<text class="name" x="20" y="184">Kernel</text>
+		{parts.map((p, i) => <Box x={20 + 110 * (i % 3)} y={198 + 54 * Math.floor(i / 3)} w={100} h={44} name={p} kind={p === 'Rootkit' ? 'focal' : 'node'} />)}
+	</Fragment>
+</Steps>
+
+<style>
+	.wall { fill: none; stroke: var(--sl-color-white); stroke-width: 4; }
+</style>

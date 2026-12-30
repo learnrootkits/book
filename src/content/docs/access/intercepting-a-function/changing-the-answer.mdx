@@ -1,0 +1,118 @@
+---
+title: Changing the answer
+description: Run after the kernel's function too, and replace the result the program gets.
+draft: true
+---
+
+import Call from '../../../../components/Call.astro';
+import Intercept from '../../../../components/diagrams/Intercept.astro';
+import Next from '../../../../components/Next.astro';
+
+A kprobe runs before the function. That is enough to read the request, but the kernel still creates the folder afterwards. To change what the program gets back, we need to run after the function as well.
+
+A kretprobe does both. It takes two handlers: an entry handler before the function, and a return handler on the way out. We give the entry handler the work of stopping the folder, and the return handler the work of hiding the error that stopping it leaves behind.
+
+<Intercept />
+
+The entry handler copies the name, as before. When the name begins with `rklings.`, it writes a single zero byte over the first letter in the program's memory. The kernel's function then sees an empty name and makes no folder, which it reports as the error `-ENOENT`. The entry handler remembers, in `intercepted`, that this call was ours.
+
+<Call
+	name="put_user"
+	kind="Kernel macro"
+	does="Writes one value into a program's memory, safely."
+	header="linux/uaccess.h"
+	code={"put_user(`'\\0'`, `name`)"}
+	args={[
+		{ name: 'the value', text: 'A single zero byte, which ends the text at its start.' },
+		{ name: 'the address', text: "The program's pointer to the name." },
+	]}
+	returns="Zero on success, or a negative number if the address was bad."
+/>
+
+The return handler runs when the function is done. If the call was ours, it replaces the error with `0`, the value every system call uses for success.
+
+<Call
+	name="regs_set_return_value"
+	does="Sets the value a function returns to its caller."
+	header="linux/ptrace.h"
+	code={'regs_set_return_value(`regs`, `0`)'}
+	args={[
+		{ name: 'the frame', text: 'The registers at the moment the function returns.' },
+		{ name: 'the value', text: 'Zero, which means success.' },
+	]}
+	returns="Nothing. It writes the result into the register that carries it back."
+	source={{
+		snippet: 'regs_set_return_value',
+		note: "It's one line. A result is always in the register ax, so it writes the value there.",
+		mark: ['regs->ax = rc;'],
+	}}
+/>
+
+Here are the two handlers. `on_mkdir` is now the entry handler, and `on_return` is new:
+
+```c title="main.c"
+static bool intercepted;
+
+static int on_mkdir(struct kretprobe_instance *probe, struct pt_regs *regs)
+{
+	struct pt_regs *args = (struct pt_regs *)regs_get_kernel_argument(regs, 0);
+	const char __user *name = (const char __user *)args->di;
+	char folder[128];
+
+	intercepted = false;
+	if (!rk_state_is_active(state))
+		return 0;
+	if (strncpy_from_user(folder, name, sizeof(folder)) <= 0)
+		return 0;
+	if (strncmp(folder, "rklings.", 8) != 0)
+		return 0;
+
+	put_user('\0', (char __user *)name);
+	intercepted = true;
+	return 0;
+}
+
+static int on_return(struct kretprobe_instance *probe, struct pt_regs *regs)
+{
+	if (intercepted)
+		regs_set_return_value(regs, 0);
+	return 0;
+}
+```
+
+The probe becomes a `struct kretprobe`, with a handler for each end:
+
+```c title="main.c"
+static struct kretprobe probe = {
+	.kp.symbol_name = "__x64_sys_mkdir",
+	.entry_handler = on_mkdir,
+	.handler = on_return,
+};
+```
+
+In `rk_init`, `register_kprobe` becomes `register_kretprobe`, and in `rk_exit`, `unregister_kprobe` becomes `unregister_kretprobe`. Nothing else changes.
+
+Build it, and ask for a folder whose name starts with `rklings.`:
+
+```console
+# cd /root/code/rklings
+# make
+# insmod ./rklings.ko
+# mkdir rklings.ping
+# ls -d rklings.ping
+ls: cannot access 'rklings.ping': No such file or directory
+# mkdir ordinary
+# ls -d ordinary
+ordinary
+# rmmod rklings
+```
+
+`mkdir rklings.ping` printed no error, so it reported success, yet the folder isn't there. An ordinary name still works. The hook now changes what the kernel does.
+
+One shortcut is hiding here. `intercepted` is a single variable, shared by every call. That holds while one `mkdir` runs at a time. The next page is about what happens when two run at once, and about the second way a program can make a folder.
+
+<Next question="What if two programs call mkdir at the same moment?" href="/access/intercepting-a-function/two-ways-in/" page="5.4 Two ways in">
+
+Our flag belongs to the whole module. On a machine with more than one core, two calls can run our handlers at the same time, and share it.
+
+</Next>

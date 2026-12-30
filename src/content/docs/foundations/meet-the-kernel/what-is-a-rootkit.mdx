@@ -1,0 +1,75 @@
+---
+title: What is a rootkit?
+description: What a real rootkit does, how it hides, and what gave it away.
+---
+
+import OneQuestion from '../../../../components/diagrams/OneQuestion.astro';
+import Cards from '../../../../components/Cards.astro';
+import Next from '../../../../components/Next.astro';
+import Timeline from '../../../../components/Timeline.astro';
+
+When attackers break into a computer, they usually want to be able to come back. If the owner notices them, they lose that access.
+
+A *rootkit* keeps their access and hides the evidence of it, such as files, running programs, and network connections. Security researchers call these two jobs *persistence* and *concealment*. The name comes from Unix, where *root* is the account with full control of the system.
+
+## The idea behind every rootkit
+
+Suppose that you suspect a break-in, so you list the files in a folder. The `ls` command can't read the disk by itself. It asks the *kernel*, the part of the operating system that controls the computer, and prints the answer.
+
+A rootkit puts its own code in the place where the answer is made. This code asks one question, *is it ours?*, and changes the answer if it is. Everything else passes unchanged, so the computer seems to work normally:
+
+<OneQuestion />
+
+Every feature of our rootkit is this one idea, in another function of the kernel. Nothing is wrong with `ls`, `ps`, or `lsmod`, so installing them again wouldn't help.
+
+There are two kinds of rootkits, and we'll build the first one:
+
+<Cards items={[
+	{ icon: "chip", title: "Kernel rootkit", text: "Changes the kernel, so it can affect every program. A mistake can crash the computer, and an update of the kernel can stop it from working." },
+	{ icon: "window", title: "User space rootkit", text: "Changes ordinary programs, or the libraries that they share. It is easier to write, but a program that doesn't use the changed library still gets the real answer." },
+]} />
+
+## A real case: PUMAKIT
+
+PUMAKIT, the rootkit from the [introduction](/introduction/), uses both kinds. This is what happens when an attacker with root access starts it:
+
+<Timeline events={[
+	["Arrive", "A program named cron starts the next programs from memory, so they aren't stored as files on the disk."],
+	["Check", "One of them checks whether the kernel has the functions that it needs, and whether Secure Boot is on. This setting of the computer can make the kernel refuse unsigned modules."],
+	["Load", "It loads a kernel module, which hooks the functions that answer 18 system calls, and several others. A system call is a request from a program to the kernel."],
+	["Hide", "The module removes every file whose name starts with zov_ from the lists that other programs receive. It can also hide a process."],
+	["Wait", "When a program tries to delete a folder named zarya.0, the module makes that program root."],
+]} />
+
+To *hook* a function means to make your own code run when that function is called. Our rootkit will do the same three things as this module: hook functions, hide files and processes, and wait for a folder with a special name.
+
+## What gave it away
+
+The researchers at Elastic who analyzed PUMAKIT also described how to notice it. Each sign comes from something that the rootkit has to do:
+
+| What it does | What a defender sees |
+| ------------ | -------------------- |
+| Loads a module that nobody has signed | A warning from the kernel in the log |
+| Makes `rmdir` root | A process that suddenly belongs to another user |
+| Hides files from lists | The file still opens when you use its full name |
+
+The last one is the most general. A rootkit changes one answer, but there is often another way to ask the same question. Comparing the two answers is called *cross-view detection*:
+
+<Cards items={[
+	{ icon: "window", title: "The running computer", text: "The rootkit removes a name from the list.", lines: ["notes.txt", "photos"] },
+	{ icon: "search", title: "The same disk, read by another computer", text: "The rootkit isn't running there, so the list is complete.", lines: ["notes.txt", "photos", "!secret"] },
+]} />
+
+You'll see this at work in [Catching a hidden process](/foundations/meet-the-kernel/catching-a-hidden-process/), where a real tool asks in another way and finds a process that `ps` won't show.
+
+## Further reading
+
+- Elastic Security Labs, [Declawing PUMAKIT](https://www.elastic.co/security-labs/declawing-pumakit), is the full analysis, with the detection rules.
+- Elastic Security Labs, [Hooked on Linux](https://www.elastic.co/security-labs/linux-rootkits-1-hooked-on-linux), explains how Linux rootkits have changed over time, and why they're also a risk for the attacker.
+- Michael Hale Ligh et al., *The Art of Memory Forensics*, chapters 25 and 26, explain how investigators find rootkits on Linux.
+
+<Next question="What exactly is the kernel?" href="/foundations/meet-the-kernel/what-is-a-kernel/" page="1.2 What is a kernel?">
+
+A kernel rootkit changes the kernel's answers, so we first have to know what the kernel does for other programs.
+
+</Next>

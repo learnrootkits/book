@@ -1,0 +1,213 @@
+---
+title: Kprobe
+description: A tool of the Linux kernel that runs your code when the processor reaches an instruction that you choose.
+kind: Kernel mechanism
+also: Kernel probe
+words: [kprobe, kprobes]
+prev: false
+next: false
+---
+
+import AsmMap from '../../../components/AsmMap.astro';
+import Opener from '../../../components/Opener.astro';
+
+A debugger can stop a program at any instruction. A kprobe does the same to the kernel, but it runs your code and then continues.
+
+<Opener of="kprobe" />
+
+We'll do it with a debugger first, and then in the kernel.
+
+## Stop in the middle
+
+This program compares your guess with a secret number, and only tells you if you were right. On your own computer, write it in `code/programs` (create the folder if you don't have it):
+
+```c title="guess.c"
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+int check(int guess)
+{
+	int secret = rand() % 6 + 1;
+
+	return guess == secret;
+}
+
+int main(void)
+{
+	srand(time(NULL));
+	puts(check(4) ? "right" : "wrong");
+	printf("%02x\n", ((unsigned char *)check)[67]);
+	return 0;
+}
+```
+
+When `check` starts, the secret doesn't exist yet. When it returns, only yes or no is left. To read the secret, we have to stop at the comparison. Install the debugger with `apt install gdb`, and find that instruction:
+
+```console
+# cd /root/code/programs
+# gcc -o guess guess.c
+# gdb -q -batch -ex 'disassemble check' guess | grep cmp
+   0x000000000000120c <+67>:	cmp    -0x4(%rbp),%eax
+```
+
+It's 67 bytes after the start of the function. If your number is different, change it in both files. These commands for `gdb` stop there, print the secret, and continue:
+
+```text title="spy.gdb"
+break *check+67
+commands
+silent
+printf "the secret is %d\n", *(int *)($rbp - 4)
+continue
+end
+run
+```
+
+Run the program alone, and then with `gdb`. We've left out the other messages of `gdb`:
+
+```console
+# ./guess
+wrong
+3b
+# gdb -q -batch -x spy.gdb ./guess
+the secret is 3
+wrong
+cc
+```
+
+The last line is the byte at that place in the program's own code. `gdb` replaced it with `cc`, an instruction that makes the processor stop. This is a *breakpoint*. The original instruction still runs afterwards, so the program works as before.
+
+## The same thing in the kernel
+
+This is part of `__x64_sys_mkdir`, the kernel's function for the system call `mkdir`:
+
+<AsmMap
+	left="C, in fs/namei.c"
+	right="What the processor runs"
+	parts={[
+		{ title: 'Copy the name', c: 'CLASS(filename, name)(pathname);', text: "`%rdi` holds the address of the program's registers, because a system call function gets its arguments that way. The kernel takes the name from there, and copies it into its own memory.", asm: ['+20|mov|0x70(%rdi),%rdi', '+24|call|do_getname'] },
+		{ title: 'Create the folder', hot: true, c: 'filename_mkdirat(AT_FDCWD, name, mode)', text: "The address of the copy is now in `%rax`. Our probe goes on the first instruction here.", asm: ['+29|movzwl|%bx,%edx', '… more arguments', '+43|call|filename_mkdirat'] },
+	]}
+/>
+
+The offset can be different in your kernel, so check it before you load anything. Look up the function, and read its first instructions with `gdb`, using your own address with `0x` in front:
+
+```console {13-14}
+# grep -w __x64_sys_mkdir /proc/kallsyms
+ffffffffa850c070 T __x64_sys_mkdir
+# gdb -q -batch -ex 'x/12i 0xffffffffa850c070' /dev/null /proc/kcore
+   0xffffffffa850c070:	nopl   0x0(%rax,%rax,1)
+   0xffffffffa850c075:	push   %rbp
+   0xffffffffa850c076:	xor    %edx,%edx
+   0xffffffffa850c078:	xor    %esi,%esi
+   0xffffffffa850c07a:	mov    %rsp,%rbp
+   0xffffffffa850c07d:	push   %r12
+   0xffffffffa850c07f:	push   %rbx
+   0xffffffffa850c080:	mov    0x68(%rdi),%rbx
+   0xffffffffa850c084:	mov    0x70(%rdi),%rdi
+   0xffffffffa850c088:	call   0xffffffffa8502380
+   0xffffffffa850c08d:	movzwl %bx,%edx
+   0xffffffffa850c090:	mov    $0xffffff9c,%edi
+```
+
+As before, we've left out the other messages of `gdb`. The probe goes on the instruction after the first `call`. Subtract the address of the function from its address. If the result isn't 29, change `.offset` in the code below, because a wrong one can crash the kernel.
+
+At `+29`, the name is ready to read. On your own computer, create the folder `code/middle`, copy the `Makefile` of `hello` from [Your first module](/getting-started/first-module/) into it, and change `hello.o` to `middle.o`. Then write `middle.c`:
+
+```c title="middle.c" {8,17}
+#include <linux/fs.h>
+#include <linux/kprobes.h>
+#include <linux/module.h>
+#include <linux/sched.h>
+
+static int on_name(struct kprobe *probe, struct pt_regs *regs)
+{
+	struct filename *file = (struct filename *)regs->ax;
+
+	if (!IS_ERR(file))
+		pr_info("middle: %s asks for %s\n", current->comm, file->name);
+	return 0;
+}
+
+static struct kprobe probe = {
+	.symbol_name = "__x64_sys_mkdir",
+	.offset = 29,
+	.pre_handler = on_name,
+};
+
+static int __init middle_init(void)
+{
+	return register_kprobe(&probe);
+}
+
+static void __exit middle_exit(void)
+{
+	unregister_kprobe(&probe);
+}
+
+module_init(middle_init);
+module_exit(middle_exit);
+MODULE_LICENSE("GPL");
+```
+
+`regs` holds the registers at that instruction, so `regs->ax` is `%rax`. If copying the name failed, it holds an error, and `IS_ERR` checks for that.
+
+```console
+# cd /root/code/middle
+# make
+# cd /root
+# insmod code/middle/middle.ko
+# mkdir one
+# dmesg | tail -n 1
+[   19.566112] middle: mkdir asks for one
+```
+
+An offset is only correct for one build of the kernel. At the start of a function, the offset is always 0, so a hook there works on more kernels. The handler also has to be quick, because it isn't allowed to sleep.
+
+## What the kernel changed
+
+Remove the module, and read the instruction again at the same address. Use your own offset in place of 29:
+
+```console
+# rmmod middle
+# gdb -q -batch -ex 'x/i 0xffffffffa850c070+29' /dev/null /proc/kcore
+   0xffffffffa850c08d:	movzwl %bx,%edx
+```
+
+A jump is faster than a breakpoint, so the kernel prefers it when there is room. Switch that off to see the breakpoint first:
+
+```console {4,7}
+# sysctl -q -w debug.kprobes-optimization=0
+# insmod code/middle/middle.ko
+# gdb -q -batch -ex 'x/i 0xffffffffa850c070+29' /dev/null /proc/kcore
+   0xffffffffa850c08d:	int3
+# sysctl -q -w debug.kprobes-optimization=1
+# gdb -q -batch -ex 'x/i 0xffffffffa850c070+29' /dev/null /proc/kcore
+   0xffffffffa850c08d:	jmp    0xffffffffc0bb8081
+```
+
+`int3` is the name of the instruction `cc`. The kernel keeps a copy of the instruction that it replaced and runs it after our handler, so `mkdir` still works.
+
+| Where the probe is | What the kernel writes |
+| --- | --- |
+| At the start of a function | A call, with ftrace |
+| Anywhere else | A breakpoint, or a jump when there is room |
+
+## Catch it
+
+With `middle` still loaded, ask ftrace and then the list of kprobes:
+
+```console
+# grep mkdir /sys/kernel/tracing/enabled_functions
+# cat /sys/kernel/debug/kprobes/list
+ffffffffa850c08d  k  __x64_sys_mkdir+0x1d    [OPTIMIZED]
+```
+
+Ftrace doesn't know about this probe, because it isn't at the start of the function. The second list has it: `0x1d` is 29. Read both, and look for functions that create or list folders.
+
+Neither list is a record: after `rmmod`, this probe is gone from both. To catch the module that placed it, [record every load](/foundations/first-kernel-module/recording-every-load/).
+
+## Further reading
+
+- The kernel documentation on [kprobes](https://docs.kernel.org/7.0/trace/kprobes.html).
+- Rootkitlings, exercise [L08](https://rootkitlings.com/mkdir-hook/), turns a kprobe into real commands.
