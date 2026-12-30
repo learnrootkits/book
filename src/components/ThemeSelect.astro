@@ -24,6 +24,9 @@
 		const theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
 		set(theme);
 		try { localStorage.setItem(key, theme); } catch {}
+		// Share the choice with learnrootkits.com through a cookie on the parent domain.
+		const dom = location.hostname.endsWith('learnrootkits.com') ? '; domain=learnrootkits.com' : '';
+		document.cookie = `rk-theme=${theme}${dom}; path=/; max-age=31536000; samesite=lax`;
 	});
 </script>
 

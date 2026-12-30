@@ -14,6 +14,8 @@ export default defineConfig({
 			customCss: ['./src/styles/custom.css'],
 			logo: { light: './src/assets/logo-light.svg', dark: './src/assets/logo-dark.svg', alt: '' },
 			head: [
+				// Share the light/dark choice with learnrootkits.com via a parent-domain cookie. Runs before Starlight's theme provider so there is no flash.
+				{ tag: 'script', content: "(function(){try{var m=document.cookie.match(/(?:^|;\\s*)rk-theme=(light|dark)/);if(m){localStorage.setItem('starlight-theme',m[1]);document.documentElement.dataset.theme=m[1];}}catch(e){}})();" },
 				{ tag: 'link', attrs: { rel: 'preload', href: '/fonts/figtree.woff2', as: 'font', type: 'font/woff2', crossorigin: true } },
 				{ tag: 'meta', attrs: { property: 'og:image', content: 'https://book.learnrootkits.com/card.png' } },
 				{ tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
